@@ -22,10 +22,10 @@ export class SendBroadcastComponent implements OnInit {
   private cryptoService = inject(CryptoService);
   private cdr = inject(ChangeDetectorRef);
 
-  private readonly ALL_CODE = 'all';
+  private readonly ALL_CODE = '0';
   private readonly ALL_OPTION: DropdownOption = { code: this.ALL_CODE, name: 'All' };
 
-  portalOptions: DropdownOption[] = [];
+  portalOptions: DropdownOption[] = [this.ALL_OPTION];
   userTypeOptions: DropdownOption[] = [this.ALL_OPTION];
 
   selectedPortalId: string = this.ALL_CODE;
@@ -56,9 +56,10 @@ export class SendBroadcastComponent implements OnInit {
     this.loadPortals();
   }
 
-  loadPortals(): void {
+  loadPortals(): void {debugger
     this.portalLoading = true;
     this.portalError = '';
+
     this.portalService.getPortals().subscribe({
       next: (res: any) => {
         this.portalLoading = false;
@@ -125,13 +126,10 @@ export class SendBroadcastComponent implements OnInit {
     });
   }
 
-  getDetails(): void {
-    const portalId = this.selectedPortalId && this.selectedPortalId !== this.ALL_CODE
-      ? this.selectedPortalId
-      : null;
-    const userTypeId = this.selectedUserTypeId && this.selectedUserTypeId !== this.ALL_CODE
-      ? this.selectedUserTypeId
-      : null;
+  getDetails(): void {debugger
+    const portalId = this.selectedPortalId && this.selectedPortalId !== this.ALL_CODE ? this.selectedPortalId: 0;
+
+    const userTypeId = this.selectedUserTypeId && this.selectedUserTypeId !== this.ALL_CODE ? this.selectedUserTypeId: 0;
 
     this.loading = true;
     this.errorMessage = '';
@@ -181,14 +179,16 @@ export class SendBroadcastComponent implements OnInit {
   }
 
   get allSelected(): boolean {
-    return this.records.length > 0 && this.records.every(record => this.isSelected(record));
+    return this.records.length > 0 && this.records.every((record) => this.isSelected(record));
   }
 
   toggleAll(): void {
     if (this.allSelected) {
       this.selectedRecordKeys = new Set<string>();
     } else {
-      this.selectedRecordKeys = new Set<string>(this.records.map(record => this.getRecordKey(record)));
+      this.selectedRecordKeys = new Set<string>(
+        this.records.map((record) => this.getRecordKey(record))
+      );
     }
     this.sendError = '';
   }
@@ -209,12 +209,13 @@ export class SendBroadcastComponent implements OnInit {
     }
   }
 
-  sendToUsers(): void {debugger
+  sendToUsers(): void {
     this.sendSuccessMessage = '';
     this.sendError = '';
 
     const title = this.sendTitle.trim();
-    const bodyText = this.sendMessage || this.getMessageText();
+    const plainText = this.getMessageText();
+    const bodyText = (this.sendMessage || plainText).trim();
 
     if (!title) {
       this.sendError = 'Please enter a message title.';
@@ -225,7 +226,7 @@ export class SendBroadcastComponent implements OnInit {
       return;
     }
 
-    if (!bodyText) {
+    if (!plainText) {
       this.sendError = 'Please enter the message body.';
       return;
     }
@@ -234,13 +235,13 @@ export class SendBroadcastComponent implements OnInit {
       return;
     }
 
-    const selectedRecords = this.records.filter(record => this.isSelected(record));
+    const selectedRecords = this.records.filter((record) => this.isSelected(record));
     if (selectedRecords.length === 0) {
       this.sendError = 'Please select at least one user from the grid below.';
       return;
     }
 
-    const validRecords = selectedRecords.filter(r => (r.mobile ?? '').trim().length > 0);
+    const validRecords = selectedRecords.filter((r) => (r.mobile ?? '').trim().length > 0);
     const skippedCount = selectedRecords.length - validRecords.length;
 
     if (validRecords.length === 0) {
@@ -248,7 +249,7 @@ export class SendBroadcastComponent implements OnInit {
       return;
     }
 
-    const requests = validRecords.map(r => {
+    const requests = validRecords.map((r) => {
       const payload: SendToUserRequest = {
         userId: r.mobile!.trim(),
         title,
@@ -257,7 +258,7 @@ export class SendBroadcastComponent implements OnInit {
         data: {}
       };
       return this.messageService.sendToUser(payload).pipe(
-        catchError(err => {
+        catchError((err) => {
           console.error('Error sending notification to user', r.user_portal_id, err);
           const body = err?.error ?? {};
           return of({
@@ -283,7 +284,7 @@ export class SendBroadcastComponent implements OnInit {
         let deactivatedTokenCount = 0;
         const errors: string[] = [];
 
-        responses.forEach(res => {
+        responses.forEach((res) => {
           totalDevices += res?.totalDevices ?? 0;
           successCount += res?.successCount ?? 0;
           failureCount += res?.failureCount ?? 0;
@@ -303,7 +304,7 @@ export class SendBroadcastComponent implements OnInit {
           this.selectedRecordKeys = new Set<string>();
           this.showBroadcastModal = false;
         } else {
-          const failedUsers = responses.filter(res => !res.success).length;
+          const failedUsers = responses.filter((res) => !res.success).length;
           this.sendError =
             `${errors[0]} (${failedUsers}/${validRecords.length} user(s) failed.)` +
             (skippedCount > 0 ? ` ${skippedCount} user(s) skipped - no mobile number.` : '');
@@ -344,10 +345,9 @@ export class SendBroadcastComponent implements OnInit {
   }
 
   private getRecordKey(record: MapUserPortalData): string {
-    if (record.user_portal_id !== null) {
+    if (record.user_portal_id !== null && record.user_portal_id !== undefined) {
       return `mapping-${record.user_portal_id}`;
     }
-
     return `user-${record.userid ?? record.mobile ?? ''}`;
   }
 

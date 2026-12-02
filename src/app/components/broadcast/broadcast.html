@@ -5,8 +5,29 @@
   <!-- ============================================================ -->
   <div class="page-header">
     <div>
-      <h2>Broadcast Notice Management</h2>
-      <p class="subtitle">Publish state-wide alerts and advisories to citizen applicants via Sankalp Setu</p>
+      <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 4px;">
+        <h2>Broadcast Notice Management</h2>
+        @if (isMaker) {
+          <span class="user-role-badge role-mkr">Maker (MKR)</span>
+        } @else if (isChecker) {
+          <span class="user-role-badge role-ckr">Checker (CKR)</span>
+        } @else if (isApprover) {
+          <span class="user-role-badge role-apr">Approver (APR)</span>
+        } @else {
+          <span class="user-role-badge">{{ currentUserRole || 'User' }}</span>
+        }
+      </div>
+      <p class="subtitle">
+        @if (isMaker) {
+          Compose state-wide advisories, target specific portals or districts, and dispatch approved notices to citizen devices.
+        } @else if (isChecker) {
+          Review and verify broadcast notices submitted by Makers. Verify or reject with mandatory justification.
+        } @else if (isApprover) {
+          Review Checker-verified notices for final executive approval prior to FCM dispatch.
+        } @else {
+          Publish and orchestrate targeted broadcast alerts and citizen advisories via Sankalp Setu.
+        }
+      </p>
     </div>
 
     <div class="header-actions">
@@ -16,8 +37,8 @@
       </div>
 
       @if (canCreateBroadcast) {
-        <button type="button" class="btn-submit btn-create" (click)="openCreateModal()" aria-haspopup="dialog">
-          <span aria-hidden="true">+</span> Create New Broadcast Notice
+        <button type="button" class="btn btn-primary" (click)="openCreateModal()" aria-haspopup="dialog">
+          <span class="btn-icon">＋</span> Create Broadcast Notice
         </button>
       }
     </div>
@@ -34,98 +55,417 @@
     </div>
   }
 
-    <dialog #createNoticeDialog class="panel create-notice-dialog" aria-labelledby="create-notice-title"
-      (cancel)="onCreateModalCancel($event)">
-      <header class="panel-header create-notice-header">
+  @if (errorMessage) {
+    <div class="alert alert-danger" role="alert">
+      <span class="alert-icon">⚠</span>
+      <div>
+        <strong>Attention</strong>
+        <p>{{ errorMessage }}</p>
+      </div>
+    </div>
+  }
+
+  <!-- ============================================================ -->
+  <!-- FILTER TOOLBAR -->
+  <!-- ============================================================ -->
+  <div class="filter-card">
+    <div class="filter-grid">
+
+      <!-- Search Box -->
+      <div class="filter-item search-box">
+        <label>Search Broadcast Notice</label>
+        <input
+          type="text"
+          [(ngModel)]="searchTerm"
+          (keyup.enter)="onFilterChange()"
+          placeholder="Filter by title, content, or ID..."
+          class="form-control" />
+      </div>
+
+      <!-- Status Filter -->
+      <div class="filter-item">
+        <label>Notice / Workflow Status</label>
+        <select [(ngModel)]="statusFilter" (change)="onFilterChange()" class="form-control">
+          <option value="">All Statuses</option>
+          <option value="DRAFT">DRAFT</option>
+          <option value="SUBMITTED_FOR_VERIFICATION">SUBMITTED FOR VERIFICATION</option>
+          <option value="PENDING_APPROVAL">PENDING APPROVAL</option>
+          <option value="APPROVED">APPROVED</option>
+          <option value="SENDING">SENDING</option>
+          <option value="SENT">SENT</option>
+          <option value="REJECTED_BY_CKR">REJECTED BY CKR</option>
+          <option value="REJECTED_BY_APR">REJECTED BY APR</option>
+          <option value="CANCELLED">CANCELLED</option>
+        </select>
+      </div>
+
+      <!-- Target Portal Filter -->
+      <div class="filter-item">
+        <label>Target Portal</label>
+        <select [(ngModel)]="selectedPortalId" (change)="onFilterChange(); onPortalChange(selectedPortalId)" class="form-control">
+          <option [ngValue]="null">All Portals</option>
+          @for (p of portals; track p.portal_id) {
+            <option [ngValue]="p.portal_id">{{ p.portal_name }}</option>
+          }
+        </select>
+      </div>
+
+      <!-- Active Status Filter -->
+      <div class="filter-item">
+        <label>Active Status</label>
+        <select [(ngModel)]="activeFilter" (change)="onFilterChange()" class="form-control">
+          <option value="">All (Active & Inactive)</option>
+          <option value="Y">Active Only</option>
+          <option value="N">Inactive Only</option>
+        </select>
+      </div>
+
+      <!-- Date Range -->
+      <div class="filter-item">
+        <label>From Date</label>
+        <input type="date" [(ngModel)]="fromDate" (change)="onFilterChange()" class="form-control" />
+      </div>
+
+      <div class="filter-item">
+        <label>To Date</label>
+        <input type="date" [(ngModel)]="toDate" (change)="onFilterChange()" class="form-control" />
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="filter-actions">
+        <button (click)="onFilterChange()" class="btn btn-secondary">Filter</button>
+        <button (click)="resetFilters()" class="btn btn-outline">Reset</button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- NOTICES TABLE -->
+  <!-- ============================================================ -->
+  <div class="table-card">
+    <div class="table-header-bar">
+      <div>
+        <h3>
+          @if (isChecker) {
+            Checker Verification Queue ({{ broadcastList.length }})
+          } @else if (isApprover) {
+            Approver Review Queue ({{ broadcastList.length }})
+          } @else {
+            Published Broadcast Notices ({{ broadcastList.length }})
+          }
+        </h3>
+        <span class="panel-sub">Live citizen notification stream and scheduled advisories</span>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <span class="user-pill">
+          Active User: <strong>{{ currentUserId }}</strong> ({{ currentUserRole || 'User' }})
+        </span>
+        <button type="button" class="btn btn-outline btn-sm" (click)="loadBroadcastMessages()" [disabled]="listLoading">
+          <span class="refresh-icon" [class.spinning]="listLoading">&#x21bb;</span> Refresh
+        </button>
+      </div>
+    </div>
+
+    @if (listLoading) {
+      <div class="loading-state">
+        <div class="spinner"></div>
+        <p>Loading broadcast notices...</p>
+      </div>
+    } @else {
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th style="width: 70px;">ID</th>
+              <th style="min-width: 200px;">Notice Header & Content</th>
+              <th>Target Audience</th>
+              <th>Schedule & Validity</th>
+              <th>Workflow Status</th>
+              <th>Active</th>
+              <th>Dispatch Stats</th>
+              <th style="min-width: 140px; text-align: center;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (msg of broadcastList; track msg.bmsg_id) {
+              <tr [class.highlight-row]="msg.bmsg_id === createdId">
+                <!-- ID & Ref -->
+                <td class="font-mono">
+                  <strong>#{{ msg.bmsg_id }}</strong>
+                  @if (msg.campaign_id) {
+                    <div class="campaign-ref">Camp #{{ msg.campaign_id }}</div>
+                  }
+                </td>
+
+                <!-- Header, Body & Attachments -->
+                <td>
+                  <div class="notice-title">
+                    <strong>{{ msg.message_head || 'Broadcast Advisory' }}</strong>
+                  </div>
+                  <div class="notice-body-excerpt" [title]="msg.message_body">
+                    {{ msg.message_body }}
+                  </div>
+
+                  <!-- Media Attachment Badges -->
+                  <div class="media-badges">
+                    @if (msg.photo1path || msg.photo2path) {
+                      <span class="media-chip chip-photo" title="Photo Attachment">📷 Photo</span>
+                    }
+                    @if (msg.videopath) {
+                      <span class="media-chip chip-video" title="Video Attachment">🎥 Video</span>
+                    }
+                    @if (msg.documentpath) {
+                      <span class="media-chip chip-doc" title="Document Attachment">📄 Document</span>
+                    }
+                    @if (msg.audiopath) {
+                      <span class="media-chip chip-audio" title="Audio Attachment">🎵 Audio</span>
+                    }
+                  </div>
+                </td>
+
+                <!-- Target Audience -->
+                <td>
+                  @if (msg.target_scope === 'PORTAL' || msg.portal_name) {
+                    <span class="scope-badge scope-portal">Portal</span>
+                    <div class="target-sub">{{ msg.portal_name || 'Portal #' + msg.portal_id }}</div>
+                  } @else if (msg.target_scope === 'USER_TYPE' || msg.user_type_name) {
+                    <span class="scope-badge scope-user">User Type</span>
+                    <div class="target-sub">{{ msg.user_type_name }}</div>
+                  } @else if (msg.target_scope === 'LOCATION' || msg.is_all_district === 'N') {
+                    <span class="scope-badge scope-location">Location</span>
+                    <div class="target-sub">Targeted Districts</div>
+                  } @else {
+                    <span class="scope-badge scope-all">State-wide (All)</span>
+                  }
+                </td>
+
+                <!-- Schedule & Validity -->
+                <td class="font-mono" style="font-size: 0.85rem;">
+                  <div><strong>{{ msg.validity_in_minutes || 60 }} mins</strong> validity</div>
+                  <div class="text-muted">{{ msg.entrydate | date:'short' }}</div>
+                  @if (msg.scheduled_send_time) {
+                    <div class="schedule-pill">Sched: {{ msg.scheduled_send_time | date:'short' }}</div>
+                  }
+                </td>
+
+                <!-- Workflow Status Badge -->
+                <td>
+                  <span class="status-badge" [ngClass]="'status-' + (msg.campaign_status || (msg.is_approved ? 'APPROVED' : (msg.is_verified ? 'PENDING_APPROVAL' : 'DRAFT'))).toLowerCase().replace('_', '-')">
+                    {{ msg.campaign_status || (msg.is_approved ? 'APPROVED' : (msg.is_verified ? 'PENDING_APPROVAL' : 'DRAFT')) }}
+                  </span>
+                  @if (msg.rejection_reason) {
+                    <div class="rejection-note" [title]="msg.rejection_reason">
+                      ⚠ {{ msg.rejection_reason }}
+                    </div>
+                  }
+                </td>
+
+                <!-- Active Toggle Pill -->
+                <td>
+                  <button
+                    type="button"
+                    class="btn-toggle-active"
+                    [class.is-active]="msg.is_active === 'Y'"
+                    (click)="toggleNoticeActive(msg)"
+                    title="Click to toggle Active / Inactive">
+                    {{ msg.is_active === 'Y' ? '● Active' : '○ Inactive' }}
+                  </button>
+                </td>
+
+                <!-- Dispatch Stats -->
+                <td>
+                  @if (msg.total_recipients_targeted) {
+                    <div class="stat-number font-mono">
+                      <strong>{{ msg.total_sent_success || 0 }}</strong> / {{ msg.total_recipients_targeted }}
+                    </div>
+                    <div class="stat-meta">
+                      @if (msg.total_sent_failed) {
+                        <span class="text-danger">{{ msg.total_sent_failed }} failed</span>
+                      } @else {
+                        <span class="text-success">Delivered</span>
+                      }
+                    </div>
+                  } @else {
+                    <span class="text-muted">Not dispatched</span>
+                  }
+                </td>
+
+                <!-- Action Toolbar -->
+                <td class="action-cell">
+                  <div class="action-buttons-group">
+
+                    <!-- Maker Actions -->
+                    @if (isMaker || canCreateBroadcast) {
+                      @if (msg.campaign_status === 'DRAFT' || msg.campaign_status === 'REJECTED_BY_CKR' || msg.campaign_status === 'REJECTED_BY_APR' || (!msg.is_verified && !msg.is_approved)) {
+                        <button type="button" class="btn btn-action-primary" (click)="submitForVerification(msg)" title="Submit to Checker for Verification">
+                          Submit
+                        </button>
+                      }
+
+                      @if (msg.campaign_status === 'APPROVED' || msg.is_approved) {
+                        <button type="button" class="btn btn-action-success" (click)="sendNow(msg)" title="Dispatch Push Notification via Firebase FCM">
+                          🚀 Send Now
+                        </button>
+                      }
+
+                      @if (msg.campaign_status === 'APPROVED' || msg.campaign_status === 'PENDING_APPROVAL') {
+                        <button type="button" class="btn btn-action-cancel" (click)="openCancelModal(msg)" title="Cancel Broadcast Notice">
+                          Cancel
+                        </button>
+                      }
+                    }
+
+                    <!-- Checker Actions -->
+                    @if (isChecker) {
+                      <button type="button" class="btn btn-action-verify" (click)="openVerifyModal(msg)" title="Review & Verify Notice">
+                        Verify / Review
+                      </button>
+                    }
+
+                    <!-- Approver Actions -->
+                    @if (isApprover) {
+                      <button type="button" class="btn btn-action-approve" (click)="openApproveModal(msg)" title="Review & Approve Notice">
+                        Approve / Review
+                      </button>
+                    }
+
+                    <!-- Delivery Report -->
+                    @if (msg.campaign_id) {
+                      <button type="button" class="btn btn-action-secondary" (click)="openDeliveryReport(msg)" title="View Detailed Delivery Report">
+                        📊 Report
+                      </button>
+                      <button type="button" class="btn btn-action-secondary" (click)="openAuditHistory(msg)" title="View Audit Trail History">
+                        📜 History
+                      </button>
+                    }
+
+                    <!-- Delete Action -->
+                    <button
+                      type="button"
+                      class="btn btn-action-delete"
+                      (click)="confirmDelete(msg)"
+                      [disabled]="deletingId === msg.bmsg_id"
+                      title="Delete Broadcast Notice">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="action-icon">
+                        <polyline points="3 6 5 6 21 6"></polyline>
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                        <line x1="10" y1="11" x2="10" y2="17"></line>
+                        <line x1="14" y1="11" x2="14" y2="17"></line>
+                      </svg>
+                      <span>Delete</span>
+                    </button>
+
+                  </div>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="8" class="empty-state">
+                  No broadcast notices found matching the filter criteria.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- CREATE NOTICE MODAL (FULL CAMPAIGN-WORKFLOW INTEGRATION) -->
+  <!-- ============================================================ -->
+  <dialog #createNoticeDialog class="panel create-notice-dialog" aria-labelledby="create-notice-title" (cancel)="onCreateModalCancel($event)">
+    <header class="panel-header create-notice-header">
+      <div>
         <h3 id="create-notice-title">Create New Broadcast Notice</h3>
-        <span class="panel-sub">Publish state-wide announcements to all citizens</span>
-        <button type="button" class="modal-close-btn" (click)="closeCreateModal()" [disabled]="loading" aria-label="Close create notice form">&times;</button>
-      </header>
+        <span class="panel-sub">Compose advisories, set recipient audience targeting, upload attachments, and schedule dispatch</span>
+      </div>
+      <button type="button" class="modal-close-btn" (click)="closeCreateModal()" [disabled]="loading" aria-label="Close create notice form">&times;</button>
+    </header>
 
-      @if (errorMessage) {
-        <div class="alert alert-danger" role="alert">
-          <span class="alert-icon">⚠</span>
-          <div>
-            <strong>Error</strong>
-            <p>{{ errorMessage }}</p>
+    @if (errorMessage) {
+      <div class="alert alert-danger" role="alert" style="margin: 16px 24px 0;">
+        <span class="alert-icon">⚠</span>
+        <div>
+          <strong>Error</strong>
+          <p>{{ errorMessage }}</p>
+        </div>
+      </div>
+    }
+
+    <form [formGroup]="broadcastForm">
+      <div class="create-form-body">
+
+        <!-- SECTION 1: CONTENT -->
+        <div class="form-section">
+          <h4 class="section-title">1. Notice Message Details</h4>
+
+          <div class="form-group">
+            <label for="head">Notice Header / Title <span class="text-danger">*</span></label>
+            <input
+              id="head"
+              type="text"
+              formControlName="message_head"
+              placeholder="e.g. Agriculture Alert: Monsoon Guidelines for Farmers"
+              class="form-control" />
+            @if (broadcastForm.get('message_head')?.touched && broadcastForm.get('message_head')?.invalid) {
+              <small class="error-text">Notice title is required (min 3 characters).</small>
+            }
           </div>
-        </div>
-      }
 
-      <form [formGroup]="broadcastForm" (ngSubmit)="submitBroadcast()">
-        <div class="create-form-grid">
-
-        <!-- Header / Subject -->
-        <div class="form-group">
-          <label for="head">Notice Header / Title <span class="text-danger">*</span></label>
-          <input
-            id="head"
-            autofocus
-            type="text"
-            formControlName="message_head"
-            placeholder="e.g. Agriculture Alert: Monsoon Guidelines for Farmers"
-            class="form-control" />
-          @if (broadcastForm.get('message_head')?.touched && broadcastForm.get('message_head')?.invalid) {
-            @if (broadcastForm.get('message_head')?.hasError('required')) {
-              <small class="error-text">Notice title is required.</small>
-            } @else if (broadcastForm.get('message_head')?.hasError('minlength')) {
-              <small class="error-text">Notice title must contain at least 3 characters.</small>
-            } @else if (broadcastForm.get('message_head')?.hasError('maxlength')) {
-              <small class="error-text">Notice title must not exceed 255 characters.</small>
+          <div class="form-group">
+            <label for="body">Notice Content / Message Body <span class="text-danger">*</span></label>
+            <textarea
+              id="body"
+              rows="4"
+              formControlName="message_body"
+              placeholder="Enter full notice or guideline content for citizen applicants..."
+              class="form-control"></textarea>
+            @if (broadcastForm.get('message_body')?.touched && broadcastForm.get('message_body')?.invalid) {
+              <small class="error-text">Message body is required (min 10 characters).</small>
             }
-          }
-        </div>
+          </div>
 
-        <!-- Body / Content -->
-        <div class="form-group">
-          <label for="body">Notice Content / Message Body <span class="text-danger">*</span></label>
-          <textarea
-            id="body"
-            rows="4"
-            formControlName="message_body"
-            placeholder="Enter full notice or guideline content for citizen applicants..."
-            class="form-control"></textarea>
-          @if (broadcastForm.get('message_body')?.touched && broadcastForm.get('message_body')?.invalid) {
-            @if (broadcastForm.get('message_body')?.hasError('required')) {
-              <small class="error-text">Message body is required.</small>
-            } @else if (broadcastForm.get('message_body')?.hasError('minlength')) {
-              <small class="error-text">Message body must contain at least 10 characters.</small>
-            }
-          }
-        </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="messageType">Message Type <span class="text-danger">*</span></label>
+              <app-select-dropdown
+                id="messageType"
+                formControlName="mesg_type_id"
+                [options]="messageTypeOptions"
+                placeholder="-- Select Message Type --">
+              </app-select-dropdown>
+            </div>
 
-        </div>
-
-        <div class="form-group">
-          <label for="messageType">Message Type <span class="text-danger">*</span></label>
-          <app-select-dropdown
-            id="messageType"
-            formControlName="mesg_type_id"
-            [options]="messageTypeOptions"
-            placeholder="-- Select Message Type --">
-          </app-select-dropdown>
-          @if (messageTypesLoading) {
-            <small class="hint-text">Loading message types...</small>
-          }
-          @if (messageTypesError && !messageTypesLoading) {
-            <small class="error-text">{{ messageTypesError }}</small>
-          }
-        </div>
-
-        <section class="attachments-section" aria-labelledby="attachments-title">
-          <div class="attachments-heading">
-            <div>
-              <h4 id="attachments-title">Attachments</h4>
-              <p>Select the attachment types you need, then choose the actual files to upload.</p>
+            <div class="form-group">
+              <label for="validity">Notice Validity (Minutes)</label>
+              <select id="validity" formControlName="validity_in_minutes" class="form-control">
+                <option [ngValue]="60">60 Minutes (1 Hour)</option>
+                <option [ngValue]="360">360 Minutes (6 Hours)</option>
+                <option [ngValue]="720">720 Minutes (12 Hours)</option>
+                <option [ngValue]="1440">1440 Minutes (24 Hours - 1 Day)</option>
+                <option [ngValue]="2880">2880 Minutes (48 Hours - 2 Days)</option>
+                <option [ngValue]="4320">4320 Minutes (72 Hours - 3 Days)</option>
+                <option [ngValue]="10080">10080 Minutes (7 Days)</option>
+              </select>
             </div>
           </div>
+        </div>
+
+        <!-- SECTION 2: ATTACHMENTS (ALL 5 CONTENT TYPES) -->
+        <div class="form-section">
+          <h4 class="section-title">2. Media Attachments (Photos, Video, Document, Audio)</h4>
+          <p class="section-sub">Select attachment types and choose valid files to attach to this broadcast notice.</p>
 
           <div class="attachment-grid">
+            <!-- Photo Upload -->
             <div class="attachment-path-field">
               <label class="attachment-toggle">
                 <input type="checkbox" [checked]="attachmentEnabled.photo" (change)="toggleAttachment('photo', $event)" />
-                <span class="attachment-icon" aria-hidden="true">▧</span>
-                <span>Photo</span>
+                <span class="attachment-icon" aria-hidden="true">📷</span>
+                <span>Photo / Image</span>
               </label>
               @if (attachmentEnabled.photo) {
                 <div class="photo-upload-grid">
@@ -154,18 +494,19 @@
                     </label>
                   </div>
                 </div>
-                <small class="attachment-rule-text">Upload one or two photos · JPG, JPEG or PNG · Max 5 MB each</small>
+                <small class="attachment-rule-text">Upload 1 or 2 photos · JPG, JPEG or PNG · Max 5 MB each</small>
                 @if (attachmentErrors.photo) {
                   <small class="error-text">{{ attachmentErrors.photo }}</small>
                 }
               }
             </div>
 
+            <!-- Video Upload -->
             <div class="attachment-path-field">
               <label class="attachment-toggle">
                 <input type="checkbox" [checked]="attachmentEnabled.video" (change)="toggleAttachment('video', $event)" />
-                <span class="attachment-icon" aria-hidden="true">▶</span>
-                <span>Video</span>
+                <span class="attachment-icon" aria-hidden="true">🎥</span>
+                <span>Video Clip</span>
               </label>
               @if (attachmentEnabled.video) {
                 <input
@@ -184,11 +525,12 @@
               }
             </div>
 
+            <!-- Document Upload -->
             <div class="attachment-path-field">
               <label class="attachment-toggle">
                 <input type="checkbox" [checked]="attachmentEnabled.document" (change)="toggleAttachment('document', $event)" />
-                <span class="attachment-icon" aria-hidden="true">▤</span>
-                <span>File / Document</span>
+                <span class="attachment-icon" aria-hidden="true">📄</span>
+                <span>Document / File</span>
               </label>
               @if (attachmentEnabled.document) {
                 <input
@@ -207,11 +549,12 @@
               }
             </div>
 
+            <!-- Audio Upload -->
             <div class="attachment-path-field">
               <label class="attachment-toggle">
                 <input type="checkbox" [checked]="attachmentEnabled.audio" (change)="toggleAttachment('audio', $event)" />
-                <span class="attachment-icon" aria-hidden="true">♪</span>
-                <span>Audio</span>
+                <span class="attachment-icon" aria-hidden="true">🎵</span>
+                <span>Audio Recording</span>
               </label>
               @if (attachmentEnabled.audio) {
                 <input
@@ -222,7 +565,7 @@
                   (change)="onAttachmentSelected($event, 'audio')" />
                 <label for="noticeAudioFile" class="attachment-file-picker">
                   <span class="upload-icon" aria-hidden="true">↑</span>
-                  <span><strong>{{ attachmentFiles.audio?.name || 'Choose audio' }}</strong><small>MP3, WAV, M4A, AAC or OGG · Max 5 MB</small></span>
+                  <span><strong>{{ attachmentFiles.audio?.name || 'Choose audio' }}</strong><small>MP3, WAV, M4A or OGG · Max 5 MB</small></span>
                 </label>
                 @if (attachmentErrors.audio) {
                   <small class="error-text">{{ attachmentErrors.audio }}</small>
@@ -230,94 +573,504 @@
               }
             </div>
           </div>
-        </section>
+        </div>
 
-        <!-- Submit Button -->
-        <div class="form-actions">
-          <button type="button" class="btn-refresh btn-cancel" (click)="closeCreateModal()" [disabled]="loading">Cancel</button>
+        <!-- SECTION 3: TARGET AUDIENCE SELECTION -->
+        <div class="form-section">
+          <h4 class="section-title">3. Target Audience Selection (Portal, User Type, Location)</h4>
+
+          <div class="scope-selector">
+            <label class="scope-radio-card" [class.selected]="broadcastForm.get('target_scope')?.value === 'ALL'">
+              <input type="radio" formControlName="target_scope" value="ALL" />
+              <div>
+                <strong>State-wide (ALL)</strong>
+                <p>Broadcast alert to all citizens across all portals & districts</p>
+              </div>
+            </label>
+
+            <label class="scope-radio-card" [class.selected]="broadcastForm.get('target_scope')?.value === 'PORTAL'">
+              <input type="radio" formControlName="target_scope" value="PORTAL" />
+              <div>
+                <strong>Specific Portal</strong>
+                <p>Target applicants belonging to a particular department portal</p>
+              </div>
+            </label>
+
+            <label class="scope-radio-card" [class.selected]="broadcastForm.get('target_scope')?.value === 'USER_TYPE'">
+              <input type="radio" formControlName="target_scope" value="USER_TYPE" />
+              <div>
+                <strong>Portal & User Type</strong>
+                <p>Narrow by specific applicant role or citizen type</p>
+              </div>
+            </label>
+
+            <label class="scope-radio-card" [class.selected]="broadcastForm.get('target_scope')?.value === 'LOCATION'">
+              <input type="radio" formControlName="target_scope" value="LOCATION" />
+              <div>
+                <strong>Location (Districts & Blocks)</strong>
+                <p>Geographically target specific districts and blocks</p>
+              </div>
+            </label>
+          </div>
+
+          <!-- Scope: Portal Selection -->
+          @if (broadcastForm.get('target_scope')?.value === 'PORTAL' || broadcastForm.get('target_scope')?.value === 'USER_TYPE') {
+            <div class="form-row-2" style="margin-top: 16px;">
+              <div class="form-group">
+                <label>Select Portal <span class="text-danger">*</span></label>
+                <select
+                  formControlName="portal_id"
+                  (change)="onPortalChange(broadcastForm.get('portal_id')?.value ?? null)"
+                  class="form-control">
+                  <option [ngValue]="null">-- Select Target Portal --</option>
+                  @for (p of portals; track p.portal_id) {
+                    <option [ngValue]="p.portal_id">{{ p.portal_name }}</option>
+                  }
+                </select>
+              </div>
+
+              @if (broadcastForm.get('target_scope')?.value === 'USER_TYPE') {
+                <div class="form-group">
+                  <label>Select User Type <span class="text-danger">*</span></label>
+                  <select formControlName="user_type_id" class="form-control">
+                    <option [ngValue]="null">-- Select User Type --</option>
+                    @for (u of userTypes; track u.user_type_id) {
+                      <option [ngValue]="u.user_type_id">{{ u.user_type_name }}</option>
+                    }
+                  </select>
+                </div>
+              }
+            </div>
+          }
+
+          <!-- Scope: Location Targeting -->
+          @if (broadcastForm.get('target_scope')?.value === 'LOCATION') {
+            <div class="location-builder" style="margin-top: 16px;">
+              <div class="form-row-3">
+                <div class="form-group">
+                  <label>District</label>
+                  <select [(ngModel)]="selectedDistrictCode" [ngModelOptions]="{standalone: true}" (change)="onDistrictChange(selectedDistrictCode)" class="form-control">
+                    <option [ngValue]="null">-- Select District --</option>
+                    @for (d of districts; track d.dist_code) {
+                      <option [ngValue]="d.dist_code">{{ d.dist_name }}</option>
+                    }
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label>Block (Optional)</label>
+                  <select [(ngModel)]="selectedBlockCode" [ngModelOptions]="{standalone: true}" class="form-control">
+                    <option [ngValue]="null">-- All Blocks in District --</option>
+                    @for (b of blocks; track b.block_code) {
+                      <option [ngValue]="b.block_code">{{ b.block_name }}</option>
+                    }
+                  </select>
+                </div>
+
+                <div class="form-group" style="align-self: flex-end;">
+                  <button type="button" class="btn btn-secondary" (click)="addLocation()" [disabled]="!selectedDistrictCode">
+                    + Add Target Area
+                  </button>
+                </div>
+              </div>
+
+              @if (targetLocations.length > 0) {
+                <div class="selected-locations-chips">
+                  @for (loc of targetLocations; track $index) {
+                    <span class="location-chip">
+                      📍 {{ loc.district_name || 'District ' + loc.district_code }}
+                      @if (loc.block_name) {
+                        → {{ loc.block_name }}
+                      }
+                      <button type="button" class="chip-remove" (click)="removeLocation($index)">&times;</button>
+                    </span>
+                  }
+                </div>
+              }
+            </div>
+          }
+
+          <!-- Audience Reach Estimator -->
+          <div class="reach-estimator-bar">
+            <button type="button" class="btn btn-outline btn-sm" (click)="estimateAudience()" [disabled]="isEstimating">
+              @if (isEstimating) {
+                <span class="spinner-small"></span> Calculating...
+              } @else {
+                <span>🔍 Estimate Audience Reach</span>
+              }
+            </button>
+
+            @if (estimatedAudience) {
+              <div class="estimate-result">
+                <span>Estimated Audience: <strong>{{ estimatedAudience.estimated_devices_count }}</strong> registered citizen devices</span>
+                <span>(<strong>{{ estimatedAudience.estimated_recipient_count }}</strong> active FCM tokens reachable)</span>
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- SECTION 4: SCHEDULING -->
+        <div class="form-section">
+          <h4 class="section-title">4. Scheduling & Validity Window (Optional)</h4>
+
+          <div class="form-row-3">
+            <div class="form-group">
+              <label>Start Date</label>
+              <input type="datetime-local" formControlName="start_date" class="form-control" />
+            </div>
+
+            <div class="form-group">
+              <label>End Date</label>
+              <input type="datetime-local" formControlName="end_date" class="form-control" />
+            </div>
+
+            <div class="form-group">
+              <label>Scheduled Send Time</label>
+              <input type="datetime-local" formControlName="scheduled_send_time" class="form-control" />
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- FORM ACTIONS -->
+      <footer class="panel-footer create-notice-footer">
+        <button type="button" class="btn btn-outline" (click)="closeCreateModal()" [disabled]="loading">
+          Cancel
+        </button>
+
+        <div style="display: flex; gap: 12px;">
           <button
-            type="submit"
-            class="btn-submit"
+            type="button"
+            class="btn btn-secondary"
+            (click)="submitBroadcast(false)"
             [disabled]="loading || broadcastForm.invalid">
             @if (loading) {
-              <span class="spinner-small"></span> Publishing Notice...
+              <span class="spinner-small"></span> Saving...
             } @else {
-              <span>📢 Publish Broadcast Notice</span>
+              <span>💾 Save as Draft</span>
+            }
+          </button>
+
+          <button
+            type="button"
+            class="btn btn-primary"
+            (click)="submitBroadcast(true)"
+            [disabled]="loading || broadcastForm.invalid">
+            @if (loading) {
+              <span class="spinner-small"></span> Submitting...
+            } @else {
+              <span>🚀 Submit for Verification</span>
             }
           </button>
         </div>
+      </footer>
+    </form>
+  </dialog>
 
-      </form>
-
-    </dialog>
-
-
-    <div class="panel list-panel">
-      <div class="panel-header flex-header">
-        <div>
-          <h3>Published Broadcast Notices</h3>
-          <span class="panel-sub">Live citizen notification stream</span>
+  <!-- ============================================================ -->
+  <!-- VERIFY MODAL (CHECKER) -->
+  <!-- ============================================================ -->
+  @if (showVerifyModal && activeNoticeForAction) {
+    <div class="modal-backdrop" (click)="closeVerifyModal()">
+      <div class="modal-dialog" (click)="$event.stopPropagation()">
+        <button type="button" class="modal-close-btn" (click)="closeVerifyModal()">&times;</button>
+        <div class="modal-header">
+          <h3>Verify Broadcast Notice #{{ activeNoticeForAction.bmsg_id }}</h3>
+          <p class="subtitle">Review notice content and verify or reject with audit comments.</p>
         </div>
 
-        <button type="button" class="btn-refresh" (click)="loadBroadcastMessages()" [disabled]="listLoading">
-          <span class="refresh-icon" [class.spinning]="listLoading">&#x21bb;</span> Refresh
-        </button>
+        <div class="modal-notice-summary">
+          <strong>{{ activeNoticeForAction.message_head }}</strong>
+          <p>{{ activeNoticeForAction.message_body }}</p>
+        </div>
+
+        <div class="form-group">
+          <label>Verification Decision <span class="text-danger">*</span></label>
+          <div class="decision-radios">
+            <label class="decision-card" [class.selected]="verifyDecision === 'Y'">
+              <input type="radio" [(ngModel)]="verifyDecision" value="Y" />
+              <div>
+                <strong>✓ Verify Notice</strong>
+                <p>Approve verification and forward notice to Approver queue</p>
+              </div>
+            </label>
+            <label class="decision-card reject" [class.selected]="verifyDecision === 'N'">
+              <input type="radio" [(ngModel)]="verifyDecision" value="N" />
+              <div>
+                <strong>✕ Reject Notice</strong>
+                <p>Reject notice and return to Maker for revisions</p>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        @if (verifyDecision === 'N') {
+          <div class="form-group">
+            <label>Rejection Reason <span class="text-danger">*</span></label>
+            <textarea [(ngModel)]="verifyRejectionReason" rows="3" class="form-control" placeholder="Specify mandatory justification for rejection..."></textarea>
+          </div>
+        }
+
+        <div class="form-group">
+          <label>Verification Remarks</label>
+          <textarea [(ngModel)]="verifyRemarks" rows="2" class="form-control" placeholder="Optional audit notes..."></textarea>
+        </div>
+
+        <div class="modal-actions modal-actions-split">
+          <button type="button" class="btn btn-outline" (click)="closeVerifyModal()" [disabled]="isSubmittingAction">Cancel</button>
+          <button type="button" class="btn btn-primary" (click)="executeVerify()" [disabled]="isSubmittingAction">
+            @if (isSubmittingAction) {
+              <span class="spinner-small"></span> Submitting...
+            } @else {
+              <span>Submit Verification</span>
+            }
+          </button>
+        </div>
       </div>
-
-      @if (listLoading) {
-        <div class="inline-loading">
-          <div class="spinner-small"></div>
-          <p>Loading notices...</p>
-        </div>
-      } @else {
-        <div class="table-responsive">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Header / Title</th>
-                <th>Message Content</th>
-                <th>Validity</th>
-                <th>Status</th>
-                <th>Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (msg of broadcastList; track msg.bmsg_id) {
-                <tr [class.highlight-row]="msg.bmsg_id === createdId">
-                  <td class="font-mono">#{{ msg.bmsg_id }}</td>
-                  <td><strong>{{ msg.message_head || 'Notice' }}</strong></td>
-                  <td class="cell-body">
-                    <span class="body-truncate" [title]="msg.message_body">{{ msg.message_body }}</span>
-                  </td>
-                  <td>{{ msg.validity_in_minutes }} mins</td>
-                  <td>
-                    <span
-                      class="badge-status"
-                      [class.badge-active]="msg.is_active === 'Y'"
-                      [class.badge-inactive]="msg.is_active !== 'Y'">
-                      {{ msg.is_active === 'Y' ? 'Active' : 'Inactive' }}
-                    </span>
-                  </td>
-                  <td class="font-mono">{{ msg.entrydate | date:'short' }}</td>
-                </tr>
-              } @empty {
-                <tr>
-                  <td colspan="6" class="empty-state">No broadcast notices published yet.</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      }
     </div>
+  }
 
-  <!-- POPUP MODAL (SAVED SUCCESSFULLY) -->
+  <!-- ============================================================ -->
+  <!-- APPROVE MODAL (APPROVER) -->
+  <!-- ============================================================ -->
+  @if (showApproveModal && activeNoticeForAction) {
+    <div class="modal-backdrop" (click)="closeApproveModal()">
+      <div class="modal-dialog" (click)="$event.stopPropagation()">
+        <button type="button" class="modal-close-btn" (click)="closeApproveModal()">&times;</button>
+        <div class="modal-header">
+          <h3>Final Approval for Notice #{{ activeNoticeForAction.bmsg_id }}</h3>
+          <p class="subtitle">Grant executive approval for dispatch to citizen applicant devices.</p>
+        </div>
+
+        <div class="modal-notice-summary">
+          <strong>{{ activeNoticeForAction.message_head }}</strong>
+          <p>{{ activeNoticeForAction.message_body }}</p>
+        </div>
+
+        <div class="form-group">
+          <label>Approval Decision <span class="text-danger">*</span></label>
+          <div class="decision-radios">
+            <label class="decision-card" [class.selected]="approveDecision === 'Y'">
+              <input type="radio" [(ngModel)]="approveDecision" value="Y" />
+              <div>
+                <strong>✓ Approve Notice</strong>
+                <p>Grant final approval for immediate or scheduled dispatch</p>
+              </div>
+            </label>
+            <label class="decision-card reject" [class.selected]="approveDecision === 'N'">
+              <input type="radio" [(ngModel)]="approveDecision" value="N" />
+              <div>
+                <strong>✕ Reject Notice</strong>
+                <p>Reject notice and return to Maker</p>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        @if (approveDecision === 'N') {
+          <div class="form-group">
+            <label>Rejection Reason <span class="text-danger">*</span></label>
+            <textarea [(ngModel)]="approveRejectionReason" rows="3" class="form-control" placeholder="Mandatory reason for rejection..."></textarea>
+          </div>
+        }
+
+        <div class="form-group">
+          <label>Approval Remarks</label>
+          <textarea [(ngModel)]="approveRemarks" rows="2" class="form-control" placeholder="Executive remarks..."></textarea>
+        </div>
+
+        <div class="modal-actions modal-actions-split">
+          <button type="button" class="btn btn-outline" (click)="closeApproveModal()" [disabled]="isSubmittingAction">Cancel</button>
+          <button type="button" class="btn btn-primary" (click)="executeApprove()" [disabled]="isSubmittingAction">
+            @if (isSubmittingAction) {
+              <span class="spinner-small"></span> Submitting...
+            } @else {
+              <span>Submit Final Decision</span>
+            }
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- ============================================================ -->
+  <!-- DELIVERY REPORT MODAL -->
+  <!-- ============================================================ -->
+  @if (showReportModal) {
+    <div class="modal-backdrop" (click)="closeReportModal()">
+      <div class="modal-dialog modal-large" (click)="$event.stopPropagation()">
+        <button type="button" class="modal-close-btn" (click)="closeReportModal()">&times;</button>
+        <div class="modal-header">
+          <h3>Delivery Statistics & Recipient Logs</h3>
+          <p class="subtitle">Real-time status of push alerts dispatched via Firebase Cloud Messaging.</p>
+        </div>
+
+        @if (isLoadingReport) {
+          <div class="loading-state">
+            <div class="spinner"></div>
+            <p>Fetching delivery report...</p>
+          </div>
+        } @else if (selectedReport) {
+          <div class="stat-cards-grid">
+            <div class="report-stat-card">
+              <span class="stat-label">Targeted Recipients</span>
+              <strong class="stat-value font-mono">{{ selectedReport.total_recipients_targeted }}</strong>
+            </div>
+            <div class="report-stat-card success">
+              <span class="stat-label">Successfully Delivered</span>
+              <strong class="stat-value font-mono">{{ selectedReport.total_sent_success }}</strong>
+            </div>
+            <div class="report-stat-card danger">
+              <span class="stat-label">Failed Deliveries</span>
+              <strong class="stat-value font-mono">{{ selectedReport.total_sent_failed }}</strong>
+            </div>
+            <div class="report-stat-card warning">
+              <span class="stat-label">Delivery Rate</span>
+              <strong class="stat-value font-mono">{{ deliverySuccessRate }}%</strong>
+            </div>
+          </div>
+
+          <!-- Log Search and Filter -->
+          <div class="report-filter-bar">
+            <input
+              type="text"
+              [(ngModel)]="reportSearchTerm"
+              placeholder="Search by Device ID or User ID..."
+              class="form-control" />
+            <select [(ngModel)]="reportStatusFilter" class="form-control" style="max-width: 180px;">
+              <option value="ALL">All Statuses</option>
+              <option value="SENT">SENT</option>
+              <option value="DELIVERED">DELIVERED</option>
+              <option value="FAILED">FAILED</option>
+            </select>
+          </div>
+
+          <div class="table-responsive" style="max-height: 320px; overflow-y: auto;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Device / User ID</th>
+                  <th>Status</th>
+                  <th>Sent At</th>
+                  <th>Error Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (log of filteredReportLogs; track log.delivery_id) {
+                  <tr>
+                    <td class="font-mono">
+                      <strong>{{ log.device_id }}</strong>
+                      @if (log.user_id) {
+                        <div class="text-muted">User: {{ log.user_id }}</div>
+                      }
+                    </td>
+                    <td>
+                      <span class="status-badge" [ngClass]="'status-' + (log.status || 'PENDING').toLowerCase()">
+                        {{ log.send_status }}
+                      </span>
+                    </td>
+                    <td class="font-mono">{{ log.sent_at_utc | date:'short' }}</td>
+                    <td class="text-danger">{{ log.error_message || '—' }}</td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="4" class="empty-state">No individual recipient logs found.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- ============================================================ -->
+  <!-- AUDIT HISTORY MODAL -->
+  <!-- ============================================================ -->
+  @if (showAuditModal) {
+    <div class="modal-backdrop" (click)="closeAuditModal()">
+      <div class="modal-dialog" (click)="$event.stopPropagation()">
+        <button type="button" class="modal-close-btn" (click)="closeAuditModal()">&times;</button>
+        <div class="modal-header">
+          <h3>Audit Trail History</h3>
+          <p class="subtitle">Complete chronological record of all state transitions and actions.</p>
+        </div>
+
+        @if (isLoadingAudit) {
+          <div class="loading-state">
+            <div class="spinner"></div>
+            <p>Loading audit timeline...</p>
+          </div>
+        } @else {
+          <div class="audit-timeline">
+            @for (log of auditHistory; track log.audit_id) {
+              <div class="audit-item">
+                <div class="audit-dot"></div>
+                <div class="audit-content">
+                  <div class="audit-header">
+                    <strong>{{ log.action }}</strong>
+                    <span class="font-mono text-muted">{{ log.action_date | date:'short' }}</span>
+                  </div>
+                  <div class="audit-actor">
+                    By <strong>{{ log.action_by }}</strong>
+                    @if (log.action_role) {
+                      ({{ log.action_role }})
+                    }
+                  </div>
+                  @if (log.remarks) {
+                    <p class="audit-remarks">{{ log.remarks }}</p>
+                  }
+                  <div class="audit-status-flow">
+                    <span class="status-pill-small">{{ log.from_status || 'INITIAL' }}</span>
+                    <span>→</span>
+                    <span class="status-pill-small">{{ log.to_status }}</span>
+                  </div>
+                </div>
+              </div>
+            } @empty {
+              <p class="empty-state">No audit records found.</p>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- ============================================================ -->
+  <!-- CANCEL NOTICE MODAL -->
+  <!-- ============================================================ -->
+  @if (showCancelModal && activeNoticeForAction) {
+    <div class="modal-backdrop" (click)="closeCancelModal()">
+      <div class="modal-dialog modal-danger" (click)="$event.stopPropagation()">
+        <button type="button" class="modal-close-btn" (click)="closeCancelModal()">&times;</button>
+        <div class="modal-header">
+          <h3>Cancel Broadcast Notice #{{ activeNoticeForAction.bmsg_id }}</h3>
+          <p class="subtitle">This will halt scheduled dispatch and cancel the notice.</p>
+        </div>
+
+        <div class="form-group">
+          <label>Cancellation Reason <span class="text-danger">*</span></label>
+          <textarea [(ngModel)]="cancelReason" rows="3" class="form-control" placeholder="Specify reason for cancelling..."></textarea>
+        </div>
+
+        <div class="modal-actions modal-actions-split">
+          <button type="button" class="btn btn-outline" (click)="closeCancelModal()">Dismiss</button>
+          <button type="button" class="btn btn-danger" (click)="executeCancel()">Confirm Cancellation</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- ============================================================ -->
+  <!-- SUCCESS CONFIRMATION MODAL -->
+  <!-- ============================================================ -->
   @if (showSuccessModal) {
     <div class="modal-backdrop" (click)="closeSuccessModal()">
       <div class="modal-dialog" (click)="$event.stopPropagation()">
         <button type="button" class="modal-close-btn" (click)="closeSuccessModal()" aria-label="Close">&times;</button>
-        
+
         <div class="modal-icon-wrapper success">
           <svg xmlns="http://www.w3.org/2000/svg" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="20 6 9 17 4 12"></polyline>
@@ -335,8 +1088,50 @@
         }
 
         <div class="modal-actions">
-          <button type="button" class="modal-btn-primary" (click)="closeSuccessModal()">
-            OK
+          <button type="button" class="btn btn-primary" (click)="closeSuccessModal()">OK</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- ============================================================ -->
+  <!-- DELETE CONFIRMATION MODAL -->
+  <!-- ============================================================ -->
+  @if (showDeleteModal && noticeToDelete) {
+    <div class="modal-backdrop" (click)="closeDeleteModal()">
+      <div class="modal-dialog modal-danger" (click)="$event.stopPropagation()">
+        <button type="button" class="modal-close-btn" (click)="closeDeleteModal()" [disabled]="deletingId !== null" aria-label="Close">&times;</button>
+
+        <div class="modal-icon-wrapper danger">
+          <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            <line x1="10" y1="11" x2="10" y2="17"></line>
+            <line x1="14" y1="11" x2="14" y2="17"></line>
+          </svg>
+        </div>
+
+        <h3 class="modal-title">Delete Broadcast Notice</h3>
+        <p class="modal-body-text">
+          Are you sure you want to delete notice <strong>#{{ noticeToDelete.bmsg_id }}</strong>?
+        </p>
+        @if (noticeToDelete.message_head) {
+          <div class="delete-notice-preview">
+            "{{ noticeToDelete.message_head }}"
+          </div>
+        }
+        <p class="modal-sub-text">This will deactivate the notice and mark it as deleted in the system.</p>
+
+        <div class="modal-actions modal-actions-split">
+          <button type="button" class="btn btn-outline" (click)="closeDeleteModal()" [disabled]="deletingId !== null">
+            Cancel
+          </button>
+          <button type="button" class="btn btn-danger" (click)="executeDelete()" [disabled]="deletingId !== null">
+            @if (deletingId === noticeToDelete.bmsg_id) {
+              <span class="spinner-small"></span> Deleting...
+            } @else {
+              Yes, Delete Notice
+            }
           </button>
         </div>
       </div>

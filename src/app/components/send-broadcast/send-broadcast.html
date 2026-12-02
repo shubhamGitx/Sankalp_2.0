@@ -119,70 +119,76 @@
         <p>Fetching records...</p>
       </div>
     } @else {
-      <div class="table-responsive">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th class="select-col">
-                <input
-                  type="checkbox"
-                  [checked]="allSelected"
-                  (change)="toggleAll()"
-                  title="Select all" />
-              </th>
-              <th>ID</th>
-              <th>Portal</th>
-              <th>User Type</th>
-              <th>Mobile</th>
-              <th>User ID</th>
-              <th>Device ID</th>
-              <th>District</th>
-              <th>Block</th>
-              <th>Panchayat</th>
-              <th>Entry By</th>
-              <th>Entry Date</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (rec of records; track rec.user_portal_id ?? rec.userid) {
-              <tr [class.selected-row]="isSelected(rec)">
-                <td class="select-col">
-                  <input
-                    type="checkbox"
-                    [checked]="isSelected(rec)"
-                    [title]="isSelected(rec) ? 'Deselect user' : 'Select user'"
-                    (change)="toggleSelection(rec)" />
-                </td>
-                <td class="font-mono">{{ rec.user_portal_id === null ? '—' : '#' + rec.user_portal_id }}</td>
-                <td><strong>{{ rec.portal_name || '—' }}</strong></td>
-                <td>{{ rec.user_type_name || '—' }}</td>
-                <td class="font-mono">{{ rec.mobile || '—' }}</td>
-                <td class="font-mono">{{ rec.userid || '—' }}</td>
-                <td class="cell-body">
-                  <span class="body-truncate" [title]="rec.deviceid">{{ rec.deviceid || '—' }}</span>
-                </td>
-                <td class="font-mono">{{ rec.district_code ?? '—' }}</td>
-                <td class="font-mono">{{ rec.block_code ?? '—' }}</td>
-                <td class="font-mono">{{ rec.panchayatcode ?? '—' }}</td>
-                <td>{{ rec.entry_by || '—' }}</td>
-                <td class="font-mono">{{ rec.entry_date ? (rec.entry_date | date:'short') : '—' }}</td>
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="12" class="empty-state">
-                  @if (errorMessage) {
-                    {{ errorMessage }}
-                  } @else if (hasSearched) {
-                    No records found for the selected filters.
-                  } @else {
-                    Select filters and click Get Details to load records.
-                  }
-                </td>
-              </tr>
+<div class="table-responsive">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th class="select-col">
+          <input
+            type="checkbox"
+            [checked]="allSelected"
+            (change)="toggleAll()"
+            title="Select all" />
+        </th>
+        <th>Sl. No.</th>
+        <th>Portal</th>
+        <th>User Type</th>
+        <th>Mobile</th>
+        <th>Name</th>
+        <th>User ID</th>
+        <th>Device ID</th>
+        <th>District</th>
+        <th>Block</th>
+        <th>Panchayat</th>
+      </tr>
+    </thead>
+
+    <tbody>
+      @for (rec of records; track rec.user_portal_id ?? rec.userid; let i = $index) {
+        <tr [class.selected-row]="isSelected(rec)">
+          <td class="select-col">
+            <input
+              type="checkbox"
+              [checked]="isSelected(rec)"
+              [title]="isSelected(rec) ? 'Deselect user' : 'Select user'"
+              (change)="toggleSelection(rec)" />
+          </td>
+
+          <!-- Serial Number -->
+          <td class="font-mono">{{ i + 1 }}</td>
+
+          <td><strong>{{ rec.portal_name || '—' }}</strong></td>
+          <td>{{ rec.user_type_name || '—' }}</td>
+          <td class="font-mono">{{ rec.mobile || '—' }}</td>
+          <td class="font-mono">{{ rec.name || '—' }}</td>
+          <td class="font-mono">{{ rec.userid || '—' }}</td>
+
+          <td class="cell-body">
+            <span class="body-truncate" [title]="rec.deviceid">
+              {{ rec.deviceid || '—' }}
+            </span>
+          </td>
+
+          <td class="font-mono">{{ rec.district_code ?? '—' }}</td>
+          <td class="font-mono">{{ rec.block_code ?? '—' }}</td>
+          <td class="font-mono">{{ rec.panchayatcode ?? '—' }}</td>
+        </tr>
+      } @empty {
+        <tr>
+          <td colspan="11" class="empty-state">
+            @if (errorMessage) {
+              {{ errorMessage }}
+            } @else if (hasSearched) {
+              No records found for the selected filters.
+            } @else {
+              Select filters and click Get Details to load records.
             }
-          </tbody>
-        </table>
-      </div>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
     }
 
     @if (selectedCount > 0) {

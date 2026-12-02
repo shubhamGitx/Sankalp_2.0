@@ -17,9 +17,10 @@ import { environment } from '../../environments/environment';
   providedIn: 'root'
 })
 export class CampaignService {
+  private baseUrl = environment.apiUrl;
   private http = inject(HttpClient);
-  private apiUrl = environment.apiUrl + '/MessageCampaign';
-  private messageApiUrl = environment.apiUrl + '/Message';
+  private apiUrl = this.baseUrl + '/MessageCampaign';
+  private messageApiUrl = this.baseUrl + '/Message';
 
   /**
    * Current logged in user ID from localStorage

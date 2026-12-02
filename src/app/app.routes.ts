@@ -23,6 +23,7 @@ import { CampaignListComponent } from './components/campaign-list/campaign-list'
 import { DraftMessageComponent } from './components/draft-message/draft-message';
 import { authGuard } from './guards/auth-guard';
 import { draftMessageRoleGuard } from './guards/draft-message-role-guard';
+import { Policy } from './components/policy/policy';
 
 export const routes: Routes = [
 
@@ -51,10 +52,15 @@ export const routes: Routes = [
         component: About
       },
 
-       {
-        path: 'gallery',
-        component: Gallery
-      },
+      {
+          path: 'policy',
+          component: Policy
+        },
+
+        {
+          path: 'gallery',
+          component: Gallery
+        },
 
       {
         path: 'login',
