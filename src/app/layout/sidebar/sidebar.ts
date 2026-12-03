@@ -15,6 +15,7 @@ export class Sidebar {
   @Output() toggle = new EventEmitter<void>();
   readonly roleDisplayName = getRoleDisplayName(localStorage.getItem('Role'));
   readonly loggedInUserName = localStorage.getItem('UserName')?.trim() || this.roleDisplayName;
+  readonly isAdmin = (localStorage.getItem('Role') || '').trim().toUpperCase() === 'ADM';
   readonly canViewDraftMessages = ['MKR', 'MAKER', 'CKR', 'CHECKER', 'APR', 'APPROVER']
     .includes((localStorage.getItem('Role') || '').trim().toUpperCase());
 
@@ -42,6 +43,10 @@ export class Sidebar {
 
   openGroupManagement() {
     this.router.navigate(['/groups-subgroups']);
+  }
+
+  openOfficers() {
+    this.router.navigate(['/officers']);
   }
 
   openBroadcast() {
