@@ -1,13 +1,13 @@
 {
   "/api": {
-    "target": "https://localhost:7131/api",
+    "target": "http://10.133.12.106:7131",
     "secure": false,
     "changeOrigin": true,
     "logLevel": "debug",
     "proxyTimeout": 120000
   },
   "/uploads": {
-    "target": "https://localhost:7131",
+    "target": "http://10.133.12.106:7131",
     "secure": false,
     "changeOrigin": true,
     "logLevel": "debug"

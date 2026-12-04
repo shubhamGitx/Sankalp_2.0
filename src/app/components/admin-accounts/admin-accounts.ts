@@ -33,9 +33,7 @@ import { environment } from '../../../environments/environment';
               @for (s of subgroups(); track s.id) { @if (s.portal_id === form.controls.portalId.value) { <option [ngValue]="s.id">{{ s.user_type_name }}</option> } }
             </select></label>
           }
-          <label>Login ID <input formControlName="userId" maxlength="15" autocomplete="off"></label>
-          <label>Name <input formControlName="userName" maxlength="50" autocomplete="off"></label>
-          <label>Password <input type="password" formControlName="password" autocomplete="new-password"><small>At least 12 characters.</small></label>
+          <label>UserName <input formControlName="userId" maxlength="20" autocomplete="username"></label>
           <button type="submit" [disabled]="saving()">{{ saving() ? 'Creating...' : 'Create administrator' }}</button>
         </form>
       </article>
@@ -53,9 +51,7 @@ export class AdminAccountsComponent implements OnInit {
     role: this.fb.nonNullable.control(this.isSuper ? 'GROUP_ADMIN' : 'SUBGROUP_ADMIN'),
     portalId: this.fb.control<number | null>(null, Validators.required),
     subgroupId: this.fb.control<number | null>(null),
-    userId: this.fb.nonNullable.control('', [Validators.required, Validators.minLength(3), Validators.maxLength(15)]),
-    userName: this.fb.nonNullable.control('', [Validators.required, Validators.maxLength(50)]),
-    password: this.fb.nonNullable.control('', [Validators.required, Validators.minLength(12), Validators.maxLength(128)])
+    userId: this.fb.nonNullable.control('', [Validators.required, Validators.minLength(3), Validators.maxLength(20)])
   });
   ngOnInit(): void {
     this.groupService.getGroupManagement().subscribe({
@@ -65,12 +61,12 @@ export class AdminAccountsComponent implements OnInit {
   }
   submit(): void {
     const value = this.form.getRawValue();
-    if (this.form.invalid || !value.userId.trim() || !value.userName.trim() || (value.role === 'SUBGROUP_ADMIN' && !value.subgroupId)) {
-      this.error.set('Complete all required fields and use a password of at least 12 characters.'); return;
+    if (this.form.invalid || !value.userId.trim() || (value.role === 'SUBGROUP_ADMIN' && !value.subgroupId)) {
+      this.error.set('Complete all required fields.'); return;
     }
     this.saving.set(true); this.error.set(''); this.message.set('');
     this.http.post(`${environment.apiUrl}/admin-hierarchy/accounts`, { ...value, subgroupId: value.role === 'GROUP_ADMIN' ? null : value.subgroupId }).subscribe({
-      next: () => { this.saving.set(false); this.message.set('Administrator created.'); this.form.controls.password.reset(''); },
+      next: () => { this.saving.set(false); this.message.set('Administrator created.'); },
       error: e => { this.saving.set(false); this.error.set(e?.error?.message || 'Unable to create administrator.'); }
     });
   }

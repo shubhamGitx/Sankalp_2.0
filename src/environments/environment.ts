@@ -1,6 +1,6 @@
 export const environment = {
   production: false,
 
-   apiUrl: 'https://nicapps.bihar.gov.in/SankalpAPI/api',
-  uploadUrl: 'https://nicapps.bihar.gov.in/SankalpAPI'
+  apiUrl: 'http://10.133.12.106:7131/api',
+  uploadUrl: 'http://10.133.12.106:7131'
 };
