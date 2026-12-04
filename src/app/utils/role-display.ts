@@ -1,5 +1,7 @@
 const ROLE_DISPLAY_NAMES: Readonly<Record<string, string>> = {
-  ADM: 'Admin',
+  ADM: 'Super Admin',
+  GADM: 'Group Admin',
+  SADM: 'Subgroup Admin',
   ADMIN: 'Admin',
   MKR: 'Maker',
   MAKER: 'Maker',

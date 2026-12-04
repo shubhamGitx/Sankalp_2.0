@@ -16,6 +16,8 @@ export class Sidebar {
   readonly roleDisplayName = getRoleDisplayName(localStorage.getItem('Role'));
   readonly loggedInUserName = localStorage.getItem('UserName')?.trim() || this.roleDisplayName;
   readonly isAdmin = (localStorage.getItem('Role') || '').trim().toUpperCase() === 'ADM';
+  readonly scopedAdmin = ['GADM', 'SADM'].includes((localStorage.getItem('Role') || '').trim().toUpperCase());
+  readonly canManageAdmins = ['ADM', 'GADM'].includes((localStorage.getItem('Role') || '').trim().toUpperCase());
   readonly canViewDraftMessages = ['MKR', 'MAKER', 'CKR', 'CHECKER', 'APR', 'APPROVER']
     .includes((localStorage.getItem('Role') || '').trim().toUpperCase());
 
@@ -48,6 +50,8 @@ export class Sidebar {
   openOfficers() {
     this.router.navigate(['/officers']);
   }
+
+  openAdminAccounts() { this.router.navigate(['/admin-accounts']); }
 
   openBroadcast() {
     this.router.navigate(['/broadcast']);

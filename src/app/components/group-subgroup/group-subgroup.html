@@ -35,7 +35,7 @@
   }
 
   <section class="action-grid" aria-label="Create group or subgroup">
-    <article class="action-card group-card">
+    <article *ngIf="canCreateGroup" class="action-card group-card">
       <div class="action-icon group-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="4" width="18" height="16" rx="2"></rect>
@@ -52,7 +52,7 @@
       </button>
     </article>
 
-    <article class="action-card subgroup-card">
+    <article *ngIf="canCreateSubgroup" class="action-card subgroup-card">
       <div class="action-icon subgroup-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="9" cy="8" r="3"></circle>
@@ -117,7 +117,7 @@
           <span class="empty-icon">▦</span>
           <h3>No groups yet</h3>
           <p>Create the first Group to start adding Subgroups.</p>
-          <button type="button" class="empty-button" (click)="openModal('group')">Add Group</button>
+            @if (canCreateGroup) { <button type="button" class="empty-button" (click)="openModal('group')">Add Group</button> }
         </div>
       }
     </article>
@@ -170,7 +170,7 @@
           <span class="empty-icon">◫</span>
           <h3>No subgroups yet</h3>
           <p>Add a UserType after creating a Group.</p>
-          @if (groups.length) {
+          @if (groups.length && canCreateSubgroup) {
             <button type="button" class="empty-button" (click)="openModal('subgroup')">Add Subgroup</button>
           }
         </div>

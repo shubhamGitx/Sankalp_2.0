@@ -147,7 +147,8 @@ generateCaptcha() {
               }
             }
 
-            this.router.navigate(['/dashboard']);
+            const role = (localStorage.getItem('Role') || '').toUpperCase();
+            this.router.navigate([['GADM', 'SADM'].includes(role) ? '/groups-subgroups' : '/dashboard']);
           } else {
             alert(response.message || 'Login failed.');
             this.generateCaptcha();

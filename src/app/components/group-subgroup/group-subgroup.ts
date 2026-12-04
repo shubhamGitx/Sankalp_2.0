@@ -19,6 +19,9 @@ type ModalType = 'group' | 'subgroup' | null;
   styleUrl: './group-subgroup.css'
 })
 export class GroupSubgroupComponent implements OnInit {
+  readonly role = (localStorage.getItem('Role') || '').trim().toUpperCase();
+  readonly canCreateGroup = this.role === 'ADM';
+  readonly canCreateSubgroup = ['ADM', 'GADM'].includes(this.role);
   private readonly groupService = inject(GroupService);
   private readonly cdr = inject(ChangeDetectorRef);
 

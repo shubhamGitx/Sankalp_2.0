@@ -26,6 +26,7 @@ import { draftMessageRoleGuard } from './guards/draft-message-role-guard';
 import { Policy } from './components/policy/policy';
 import { OfficersListComponent } from './components/officers-list/officers-list';
 import { adminRoleGuard } from './guards/admin-role-guard';
+import { AdminAccountsComponent } from './components/admin-accounts/admin-accounts';
 
 export const routes: Routes = [
 
@@ -147,6 +148,8 @@ export const routes: Routes = [
         component: OfficersListComponent,
         canActivate: [adminRoleGuard]
       },
+
+      { path: 'admin-accounts', component: AdminAccountsComponent },
 
       {
         path: 'campaigns',
