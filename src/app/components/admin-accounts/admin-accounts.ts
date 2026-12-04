@@ -56,7 +56,7 @@ export class AdminAccountsComponent implements OnInit {
   ngOnInit(): void {
     this.groupService.getGroupManagement().subscribe({
       next: r => { this.groups.set((r.data?.groups || []).filter(g => g.is_active === 'Y')); this.subgroups.set((r.data?.sub_groups || []).filter(s => s.is_active === 'Y')); },
-      error: () => this.error.set('Unable to load your groups.')
+      error: e => this.error.set(e?.error?.message || `Unable to load your groups (HTTP ${e?.status || 'unknown'}).`)
     });
   }
   submit(): void {
