@@ -21,6 +21,16 @@ export interface AdminAccount {
   createdAt: string;
 }
 
+interface CoordinatorOption {
+  officerId: number;
+  ec: string;
+  officerName: string;
+  designation: string | null;
+  placeOfPosting: string | null;
+  mobileNo: string | null;
+  emailAddress: string | null;
+}
+
 @Component({
   selector: 'app-admin-accounts', standalone: true, imports: [CommonModule, ReactiveFormsModule],
   template: `
@@ -109,10 +119,23 @@ export interface AdminAccount {
                 </select>
               </label>
               <label>Group
-                <select formControlName="portalId" (change)="form.controls.subgroupId.setValue(null)">
+                <select formControlName="portalId" (change)="onPortalChange()">
                   <option [ngValue]="null">Select group</option>
                   @for (g of groups(); track g.portal_id) { <option [ngValue]="g.portal_id">{{ g.portal_name }}</option> }
                 </select>
+              </label>
+              <label>Coordinator
+                <select formControlName="coordinatorOfficerId" [disabled]="!form.controls.portalId.value || loadingCoordinators()" required>
+                  <option [ngValue]="null">
+                    {{ loadingCoordinators() ? 'Loading coordinators...' : 'Select coordinator' }}
+                  </option>
+                  @for (coordinator of coordinators(); track coordinator.officerId) {
+                    <option [ngValue]="coordinator.officerId">
+                      {{ coordinator.officerName }}{{ coordinator.designation ? ' — ' + coordinator.designation : '' }}
+                    </option>
+                  }
+                </select>
+                @if (coordinatorError()) { <small class="error">{{ coordinatorError() }}</small> }
               </label>
               @if (form.controls.role.value === 'SUBGROUP_ADMIN') {
                 <label>Subgroup
@@ -173,9 +196,11 @@ export interface AdminAccount {
     input,select{padding:10px;border:1px solid #bdd4ca;border-radius:8px;font:inherit}
     .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}
     .error{color:#ac3333}
+    small.error{font-weight:400}
   `]
 })
 export class AdminAccountsComponent implements OnInit {
+  private coordinatorRequestVersion = 0;
   private readonly fb = inject(FormBuilder);
   private readonly http = inject(HttpClient);
   private readonly groupService = inject(GroupService);
@@ -183,6 +208,8 @@ export class AdminAccountsComponent implements OnInit {
 
   readonly isSuper = (localStorage.getItem('Role') || '').toUpperCase() === 'ADM';
   readonly groups = signal<Group[]>([]); readonly subgroups = signal<SubGroup[]>([]);
+  readonly coordinators = signal<CoordinatorOption[]>([]);
+  readonly loadingCoordinators = signal(false); readonly coordinatorError = signal('');
   readonly admins = signal<AdminAccount[]>([]);
   readonly loading = signal(false); readonly listError = signal('');
   readonly saving = signal(false); readonly message = signal(''); readonly error = signal('');
@@ -191,6 +218,7 @@ export class AdminAccountsComponent implements OnInit {
     role: this.fb.nonNullable.control(this.isSuper ? 'GROUP_ADMIN' : 'SUBGROUP_ADMIN'),
     portalId: this.fb.control<number | null>(null, Validators.required),
     subgroupId: this.fb.control<number | null>(null),
+    coordinatorOfficerId: this.fb.control<number | null>(null, Validators.required),
     userId: this.fb.nonNullable.control('', [Validators.required, Validators.minLength(3), Validators.maxLength(20)])
   });
 
@@ -224,12 +252,17 @@ export class AdminAccountsComponent implements OnInit {
   }
 
   openModal(): void {
+    this.coordinatorRequestVersion++;
+    this.loadingCoordinators.set(false);
     this.form.reset({
       role: this.isSuper ? 'GROUP_ADMIN' : 'SUBGROUP_ADMIN',
       portalId: null,
       subgroupId: null,
+      coordinatorOfficerId: null,
       userId: ''
     });
+    this.coordinators.set([]);
+    this.coordinatorError.set('');
     this.error.set('');
     this.message.set('');
     this.showModal.set(true);
@@ -241,9 +274,39 @@ export class AdminAccountsComponent implements OnInit {
     this.showModal.set(false);
   }
 
+  onPortalChange(): void {
+    const requestVersion = ++this.coordinatorRequestVersion;
+    const portalId = this.form.controls.portalId.value;
+    this.form.controls.subgroupId.setValue(null);
+    this.form.controls.coordinatorOfficerId.setValue(null);
+    this.coordinators.set([]);
+    this.coordinatorError.set('');
+    if (!portalId) {
+      this.loadingCoordinators.set(false);
+      return;
+    }
+
+    this.loadingCoordinators.set(true);
+    this.http.get<CoordinatorOption[]>(`${environment.apiUrl}/Officers/coordinators`, {
+      params: { portalId: String(portalId) }
+    }).subscribe({
+      next: rows => {
+        if (requestVersion !== this.coordinatorRequestVersion) return;
+        this.coordinators.set(rows || []);
+        if (!rows?.length) this.coordinatorError.set('No coordinators are assigned to this group.');
+        this.loadingCoordinators.set(false);
+      },
+      error: e => {
+        if (requestVersion !== this.coordinatorRequestVersion) return;
+        this.coordinatorError.set(e?.error?.message || 'Unable to load coordinators for this group.');
+        this.loadingCoordinators.set(false);
+      }
+    });
+  }
+
   submit(): void {
     const value = this.form.getRawValue();
-    if (this.form.invalid || !value.userId.trim() || (value.role === 'SUBGROUP_ADMIN' && !value.subgroupId)) {
+    if (this.form.invalid || !value.userId.trim() || !value.coordinatorOfficerId || (value.role === 'SUBGROUP_ADMIN' && !value.subgroupId)) {
       this.error.set('Complete all required fields.'); return;
     }
     this.saving.set(true); this.error.set(''); this.message.set('');
