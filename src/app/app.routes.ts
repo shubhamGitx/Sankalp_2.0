@@ -27,6 +27,8 @@ import { Policy } from './components/policy/policy';
 import { OfficersListComponent } from './components/officers-list/officers-list';
 import { adminRoleGuard } from './guards/admin-role-guard';
 import { AdminAccountsComponent } from './components/admin-accounts/admin-accounts';
+import { AddMemberComponent } from './components/add-member/add-member';
+import { scopedAdminGuard } from './guards/scoped-admin-guard';
 
 export const routes: Routes = [
 
@@ -150,6 +152,8 @@ export const routes: Routes = [
       },
 
       { path: 'admin-accounts', component: AdminAccountsComponent },
+
+      { path: 'add-member', component: AddMemberComponent, canActivate: [scopedAdminGuard] },
 
       {
         path: 'campaigns',

@@ -69,7 +69,11 @@
         <div class="nav-icon">♙</div><span class="nav-label" *ngIf="!collapsed">Administrators</span>
       </div>
 
-      <ng-container *ngIf="!scopedAdmin">
+      <div *ngIf="scopedAdmin" class="nav-item" [class.active]="isActive('/add-member')" (click)="openAddMember()" title="Add Member">
+        <div class="nav-icon">♧</div><span class="nav-label" *ngIf="!collapsed">Add Member</span>
+      </div>
+
+      <ng-container>
       <!-- ================= MANAGEMENT CATEGORY ================= -->
       <div class="nav-category-header" *ngIf="!collapsed">MANAGEMENT</div>
       <div class="nav-category-divider" *ngIf="collapsed"></div>
@@ -101,7 +105,7 @@
         <span class="nav-label" *ngIf="!collapsed">Draft Message</span>
       </div>
 
-      <div class="nav-item" [class.active]="isActive('/send-broadcast')" (click)="openSendBroadcast()" title="Send Broadcast">
+      <div *ngIf="!scopedAdmin" class="nav-item" [class.active]="isActive('/send-broadcast')" (click)="openSendBroadcast()" title="Send Broadcast">
         <div class="nav-icon">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
@@ -123,7 +127,7 @@
       </div>
 
       <!-- Campaign Form -->
-      <div class="nav-item" [class.active]="isActive('/campaigns/create') || isActive('/campaign-form')" (click)="openCampaignForm()" title="Create Campaign">
+      <div *ngIf="!isChecker && !isApprover" class="nav-item" [class.active]="isActive('/campaigns/create') || isActive('/campaign-form')" (click)="openCampaignForm()" title="Create Campaign">
         <div class="nav-icon">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="10"></circle>
@@ -135,7 +139,7 @@
       </div>
 
       <!-- Interest Advisories -->
-      <div class="nav-item" [class.active]="isActive('/interest-message')" (click)="openInterestMessage()" title="Interest Advisories">
+      <div *ngIf="!scopedAdmin" class="nav-item" [class.active]="isActive('/interest-message')" (click)="openInterestMessage()" title="Interest Advisories">
         <div class="nav-icon">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="10"></circle>
@@ -147,7 +151,7 @@
       </div>
 
       <!-- Gallery -->
-      <div class="nav-item" [class.active]="isActive('/gallery-admin')" (click)="openGallery()" title="Gallery">
+      <div *ngIf="!scopedAdmin" class="nav-item" [class.active]="isActive('/gallery-admin')" (click)="openGallery()" title="Gallery">
         <div class="nav-icon">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>

@@ -181,11 +181,17 @@ export class BroadcastComponent implements OnInit {
   noticeToDelete: BroadcastMessageData | null = null;
   deletingId: number | null = null;
 
+  workflowLabel = '';
   ngOnInit(): void {
+    this.campaignService.getWorkflowContext().subscribe({ next: r => {
+      const scope = r.data?.[0];
+      this.workflowLabel = scope ? 'Workflow: ' + scope.role + ' • Admin: ' + scope.owner : 'No active workflow assignment. Ask your administrator to assign your account.';
+      this.cdr.detectChanges();
+    }, error: () => { this.workflowLabel = 'Unable to load workflow assignment.'; this.cdr.detectChanges(); } });
     this.currentUserId = this.campaignService.getCurrentUserId();
     this.currentUserRole = (this.campaignService.getCurrentUserRole() || '').trim().toUpperCase();
 
-    this.isMaker = this.currentUserRole === 'MKR' || this.currentUserRole === 'MAKER';
+    this.isMaker = ['MKR', 'MAKER', 'GADM', 'SADM', 'ADM'].includes(this.currentUserRole);
     this.isChecker = this.currentUserRole === 'CKR' || this.currentUserRole === 'CHECKER';
     this.isApprover = this.currentUserRole === 'APR' || this.currentUserRole === 'APPROVER';
     this.canCreateBroadcast = !this.isChecker && !this.isApprover;

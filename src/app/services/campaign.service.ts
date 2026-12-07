@@ -36,9 +36,13 @@ export class CampaignService {
     return localStorage.getItem('Role') || 'User';
   }
 
+  getWorkflowContext(): Observable<{ status: boolean; data: { id: number; role: string; portalId: number | null; userTypeId: number | null; owner: string }[] }> {
+    return this.http.get<any>(this.apiUrl + '/WorkflowContext');
+  }
+
   isMaker(): boolean {
     const role = (this.getCurrentUserRole() || '').toUpperCase();
-    return role === 'MKR' || role === 'MAKER';
+    return ['MKR', 'MAKER', 'GADM', 'SADM', 'ADM'].includes(role);
   }
 
   isChecker(): boolean {

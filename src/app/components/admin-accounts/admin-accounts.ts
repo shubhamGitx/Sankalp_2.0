@@ -5,6 +5,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { GroupService } from '../../services/group.service';
 import { Group, SubGroup } from '../../models/group-subgroup';
 import { environment } from '../../../environments/environment';
+import { forkJoin } from 'rxjs';
 
 // You can move this interface to src/app/models/admin-account.ts later.
 export interface AdminAccount {
@@ -17,6 +18,8 @@ export interface AdminAccount {
   portalName: string | null;
   subgroupId: number | null;
   subgroupName: string | null;
+  coordinatorOfficerId: number | null;
+  coordinatorName: string | null;
   isActive: boolean;
   createdAt: string;
 }
@@ -31,6 +34,25 @@ interface CoordinatorOption {
   emailAddress: string | null;
 }
 
+interface WorkflowOfficerOption {
+  officerId: number;
+  ec: string;
+  officerName: string;
+  designation: string | null;
+  districtCode: string | null;
+  placeOfPosting: string | null;
+  mobileNo: string | null;
+  emailAddress: string | null;
+}
+
+interface WorkflowOfficerAssignment {
+  officerId: number;
+  officerName: string;
+  workflowRole: string;
+  userId: string;
+  mobileNo: string | null;
+}
+
 @Component({
   selector: 'app-admin-accounts', standalone: true, imports: [CommonModule, ReactiveFormsModule],
   template: `
@@ -41,7 +63,7 @@ interface CoordinatorOption {
           <h1>Administrators</h1>
           <p>Create an administrator for an assigned group or subgroup.</p>
         </div>
-        <button type="button" class="btn-primary" (click)="openModal()">+ Create administrator</button>
+        <button type="button" class="btn-primary" (click)="openModal()">+ Add Project Coordinator</button>
       </header>
 
       @if (message()) { <p class="success" role="status">{{ message() }}</p> }
@@ -66,6 +88,8 @@ interface CoordinatorOption {
                 <th>Role</th>
                 <th>Group</th>
                 <th>Subgroup</th>
+                <th>Coordinator / Approver</th>
+                <th>Maker / Checker</th>
                 <th>Status</th>
                 <th>Created</th>
               </tr>
@@ -80,6 +104,21 @@ interface CoordinatorOption {
                   <td>{{ a.portalName || '—' }}</td>
                   <td>{{ a.subgroupName || '—' }}</td>
                   <td>
+                    @if (a.coordinatorName) {
+                      {{ a.coordinatorName }} <span class="badge role">Approver</span>
+                    } @else { — }
+                  </td>
+                  <td class="workflow-actions">
+                    <div><strong>Maker:</strong> {{ workflowOfficerSummary(a.adminAssignmentId, 'MKR') }}</div>
+                    <button type="button" class="btn-secondary compact" (click)="openWorkflowModal(a, 'MKR')" [disabled]="loadingWorkflowScope() === a.adminAssignmentId">
+                      {{ loadingWorkflowScope() === a.adminAssignmentId && loadingWorkflowRole() === 'MKR' ? 'Loading...' : 'Assign / Change Maker' }}
+                    </button>
+                    <div class="checker-row"><strong>Checker:</strong> {{ workflowOfficerSummary(a.adminAssignmentId, 'CKR') }}</div>
+                    <button type="button" class="btn-secondary compact" (click)="openWorkflowModal(a, 'CKR')" [disabled]="loadingWorkflowScope() === a.adminAssignmentId">
+                      {{ loadingWorkflowScope() === a.adminAssignmentId && loadingWorkflowRole() === 'CKR' ? 'Loading...' : 'Assign / Change Checker' }}
+                    </button>
+                  </td>
+                  <td>
                     <span class="badge" [class.active]="a.isActive" [class.inactive]="!a.isActive">
                       {{ a.isActive ? 'Active' : 'Inactive' }}
                     </span>
@@ -88,7 +127,7 @@ interface CoordinatorOption {
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="8" class="empty">
+                  <td colspan="10" class="empty">
                     {{ loading() ? 'Loading administrators...' : 'No administrators found.' }}
                   </td>
                 </tr>
@@ -103,8 +142,8 @@ interface CoordinatorOption {
           <div class="modal" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle" (click)="$event.stopPropagation()">
             <div class="modal-head">
               <div>
-                <h2 id="adminModalTitle">Create administrator</h2>
-                <p>Give the new administrator their credentials securely.</p>
+                <h2 id="adminModalTitle">Create Project Coordinator</h2>
+                <p>Give the new Project Coordinator their credentials securely.</p>
               </div>
               <button type="button" class="close" aria-label="Close" (click)="closeModal()">&times;</button>
             </div>
@@ -113,7 +152,7 @@ interface CoordinatorOption {
 
             <form [formGroup]="form" (ngSubmit)="submit()">
               <label>Administrator type
-                <select formControlName="role" (change)="form.controls.subgroupId.setValue(null)">
+                <select formControlName="role" (change)="onAdminTypeChange()">
                   @if (isSuper) { <option value="GROUP_ADMIN">Group admin</option> }
                   <option value="SUBGROUP_ADMIN">Subgroup admin</option>
                 </select>
@@ -124,8 +163,19 @@ interface CoordinatorOption {
                   @for (g of groups(); track g.portal_id) { <option [ngValue]="g.portal_id">{{ g.portal_name }}</option> }
                 </select>
               </label>
+             
+              @if (form.controls.role.value === 'SUBGROUP_ADMIN') {
+                <label>Subgroup
+                  <select formControlName="subgroupId" (change)="onSubgroupChange()">
+                    <option [ngValue]="null">Select subgroup</option>
+                    @for (s of subgroups(); track s.id) {
+                      @if (s.portal_id === form.controls.portalId.value) { <option [ngValue]="s.id">{{ s.user_type_name }}</option> }
+                    }
+                  </select>
+                </label>
+              }
               <label>Coordinator
-                <select formControlName="coordinatorOfficerId" [disabled]="!form.controls.portalId.value || loadingCoordinators()" required>
+                <select formControlName="coordinatorOfficerId" [disabled]="!form.controls.portalId.value || loadingCoordinators()" [required]="form.controls.role.value === 'SUBGROUP_ADMIN'">
                   <option [ngValue]="null">
                     {{ loadingCoordinators() ? 'Loading coordinators...' : 'Select coordinator' }}
                   </option>
@@ -137,25 +187,50 @@ interface CoordinatorOption {
                 </select>
                 @if (coordinatorError()) { <small class="error">{{ coordinatorError() }}</small> }
               </label>
-              @if (form.controls.role.value === 'SUBGROUP_ADMIN') {
-                <label>Subgroup
-                  <select formControlName="subgroupId">
-                    <option [ngValue]="null">Select subgroup</option>
-                    @for (s of subgroups(); track s.id) {
-                      @if (s.portal_id === form.controls.portalId.value) { <option [ngValue]="s.id">{{ s.user_type_name }}</option> }
-                    }
-                  </select>
-                </label>
-              }
-              <label>UserName
-                <input formControlName="userId" maxlength="20" autocomplete="username">
+              <label>Admin login ID
+                <input formControlName="userId" maxlength="20" autocomplete="username" readonly aria-readonly="true">
               </label>
-
               <div class="actions">
                 <button type="button" class="btn-secondary" (click)="closeModal()" [disabled]="saving()">Cancel</button>
                 <button type="submit" class="btn-primary" [disabled]="saving()">{{ saving() ? 'Creating...' : 'Create administrator' }}</button>
               </div>
             </form>
+          </div>
+        </div>
+      }
+
+      @if (showWorkflowModal()) {
+        <div class="backdrop" (click)="closeWorkflowModal()">
+          <div class="modal" role="dialog" aria-modal="true" aria-labelledby="workflowModalTitle" (click)="$event.stopPropagation()">
+            <div class="modal-head">
+              <div>
+                <h2 id="workflowModalTitle">Assign {{ workflowRole() === 'MKR' ? 'Maker' : 'Checker' }}</h2>
+                <p>{{ workflowScope()?.portalName }}{{ workflowScope()?.subgroupName ? ' — ' + workflowScope()?.subgroupName : '' }}</p>
+              </div>
+              <button type="button" class="close" aria-label="Close" (click)="closeWorkflowModal()">&times;</button>
+            </div>
+            @if (workflowError()) { <p role="alert" class="error">{{ workflowError() }}</p> }
+            @if (loadingWorkflowOptions()) {
+              <p>Loading NIC officers...</p>
+            } @else {
+              <p class="help">Choose a NIC officer for this role. Maker and Checker are assigned separately.</p>
+              <label>{{ workflowRole() === 'MKR' ? 'Maker' : 'Checker' }}
+                <select [value]="selectedOfficerId() ?? ''" (change)="setSelectedOfficer($event)">
+                  <option value="">Select {{ workflowRole() === 'MKR' ? 'Maker' : 'Checker' }}</option>
+                  @for (officer of workflowOptions(); track officer.officerId) {
+                    <option [value]="officer.officerId">
+                      {{ officer.officerName }}{{ officer.designation ? ' — ' + officer.designation : '' }}{{ officer.ec ? ' (' + officer.ec + ')' : '' }}
+                    </option>
+                  }
+                </select>
+              </label>
+            }
+            <div class="actions">
+              <button type="button" class="btn-secondary" (click)="closeWorkflowModal()" [disabled]="savingWorkflow()">Cancel</button>
+              <button type="button" class="btn-primary" (click)="saveWorkflowAssignment()" [disabled]="savingWorkflow() || loadingWorkflowOptions()">
+                {{ savingWorkflow() ? 'Saving...' : 'Save assignment' }}
+              </button>
+            </div>
           </div>
         </div>
       }
@@ -184,6 +259,7 @@ interface CoordinatorOption {
     .badge.role{background:#e8f1ff;color:#2a5aa8}
     .badge.active{background:#e0f5ec;color:#0b6b54}
     .badge.inactive{background:#fbe9e9;color:#ac3333}
+    .workflow-actions{min-width:220px;font-size:12px}.workflow-actions div{margin:3px 0}.workflow-actions .checker-row{margin-top:9px}.compact{padding:6px 9px;font-size:12px;margin-top:6px}.help{margin:0;color:#648276;font-size:13px}
 
     .backdrop{position:fixed;inset:0;background:rgba(10,35,29,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:1000}
     .modal{background:white;border-radius:20px;width:100%;max-width:560px;max-height:90vh;overflow-y:auto;padding:26px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
@@ -194,6 +270,7 @@ interface CoordinatorOption {
     form{display:grid;gap:16px}
     label{display:grid;gap:6px;font-weight:600}
     input,select{padding:10px;border:1px solid #bdd4ca;border-radius:8px;font:inherit}
+    input[readonly]{background:#f3f7f5;color:#526d63;cursor:not-allowed}
     .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}
     .error{color:#ac3333}
     small.error{font-weight:400}
@@ -211,6 +288,17 @@ export class AdminAccountsComponent implements OnInit {
   readonly coordinators = signal<CoordinatorOption[]>([]);
   readonly loadingCoordinators = signal(false); readonly coordinatorError = signal('');
   readonly admins = signal<AdminAccount[]>([]);
+  readonly workflowAssignments = signal<Record<number, WorkflowOfficerAssignment[]>>({});
+  readonly workflowOptions = signal<WorkflowOfficerOption[]>([]);
+  readonly workflowScope = signal<AdminAccount | null>(null);
+  readonly showWorkflowModal = signal(false);
+  readonly loadingWorkflowOptions = signal(false);
+  readonly loadingWorkflowScope = signal<number | null>(null);
+  readonly loadingWorkflowRole = signal<'MKR' | 'CKR' | null>(null);
+  readonly savingWorkflow = signal(false);
+  readonly workflowError = signal('');
+  readonly workflowRole = signal<'MKR' | 'CKR'>('MKR');
+  readonly selectedOfficerId = signal<number | null>(null);
   readonly loading = signal(false); readonly listError = signal('');
   readonly saving = signal(false); readonly message = signal(''); readonly error = signal('');
   readonly showModal = signal(false);
@@ -218,7 +306,7 @@ export class AdminAccountsComponent implements OnInit {
     role: this.fb.nonNullable.control(this.isSuper ? 'GROUP_ADMIN' : 'SUBGROUP_ADMIN'),
     portalId: this.fb.control<number | null>(null, Validators.required),
     subgroupId: this.fb.control<number | null>(null),
-    coordinatorOfficerId: this.fb.control<number | null>(null, Validators.required),
+    coordinatorOfficerId: this.fb.control<number | null>(null),
     userId: this.fb.nonNullable.control('', [Validators.required, Validators.minLength(3), Validators.maxLength(20)])
   });
 
@@ -234,10 +322,98 @@ export class AdminAccountsComponent implements OnInit {
     this.loading.set(true);
     this.listError.set('');
     this.http.get<AdminAccount[]>(this.accountsUrl).subscribe({
-      next: list => { this.admins.set(list || []); this.loading.set(false); },
+      next: list => {
+        this.admins.set(list || []); this.loading.set(false);
+        for (const account of list || []) this.loadWorkflowAssignments(account.adminAssignmentId);
+      },
       error: e => {
         this.loading.set(false);
         this.listError.set(e?.error?.message || 'Unable to load administrators.');
+      }
+    });
+  }
+
+  loadWorkflowAssignments(scopeId: number): void {
+    this.http.get<WorkflowOfficerAssignment[]>(`${this.accountsUrl}/${scopeId}/workflow-officer-assignments`).subscribe({
+      next: rows => this.workflowAssignments.update(current => ({ ...current, [scopeId]: rows || [] }))
+    });
+  }
+
+  workflowOfficerName(scopeId: number, role: string): string {
+    return this.workflowAssignments()[scopeId]?.find(row => row.workflowRole.toUpperCase() === role)?.officerName || 'Not assigned';
+  }
+
+  workflowOfficerSummary(scopeId: number, role: string): string {
+    const assignment = this.workflowAssignments()[scopeId]?.find(row => row.workflowRole.toUpperCase() === role);
+    if (!assignment) return 'Not assigned';
+    return `${assignment.officerName}${assignment.userId ? ' · ' + assignment.userId : ''}${assignment.mobileNo ? ' · ' + assignment.mobileNo : ''}`;
+  }
+
+  openWorkflowModal(account: AdminAccount, role: 'MKR' | 'CKR'): void {
+    this.workflowScope.set(account);
+    this.workflowRole.set(role);
+    this.workflowError.set('');
+    this.workflowOptions.set([]);
+    this.selectedOfficerId.set(null);
+    this.loadingWorkflowScope.set(account.adminAssignmentId);
+    this.loadingWorkflowRole.set(role);
+    this.loadingWorkflowOptions.set(true);
+    this.showWorkflowModal.set(true);
+
+    forkJoin({
+      officers: this.http.get<WorkflowOfficerOption[]>(`${this.accountsUrl}/${account.adminAssignmentId}/workflow-officers`),
+      assignments: this.http.get<WorkflowOfficerAssignment[]>(`${this.accountsUrl}/${account.adminAssignmentId}/workflow-officer-assignments`)
+    }).subscribe({
+      next: result => {
+        this.workflowOptions.set(result.officers || []);
+        this.workflowAssignments.update(current => ({ ...current, [account.adminAssignmentId]: result.assignments || [] }));
+        this.selectedOfficerId.set(result.assignments?.find(row => row.workflowRole.toUpperCase() === role)?.officerId ?? null);
+        this.loadingWorkflowOptions.set(false);
+        this.loadingWorkflowScope.set(null);
+        this.loadingWorkflowRole.set(null);
+      },
+      error: e => {
+        this.workflowError.set(e?.error?.message || 'Unable to load NIC officers for this scope.');
+        this.loadingWorkflowOptions.set(false);
+        this.loadingWorkflowScope.set(null);
+        this.loadingWorkflowRole.set(null);
+      }
+    });
+  }
+
+  setSelectedOfficer(event: Event): void {
+    const value = Number((event.target as HTMLSelectElement).value);
+    this.selectedOfficerId.set(value || null);
+  }
+
+  closeWorkflowModal(): void {
+    if (this.savingWorkflow()) return;
+    this.showWorkflowModal.set(false);
+  }
+
+  saveWorkflowAssignment(): void {
+    const scopeId = this.workflowScope()?.adminAssignmentId;
+    const officerId = this.selectedOfficerId();
+    const role = this.workflowRole();
+    if (!scopeId || !officerId) {
+      this.workflowError.set(`Select a NIC officer for ${role === 'MKR' ? 'Maker' : 'Checker'}.`);
+      return;
+    }
+    this.savingWorkflow.set(true);
+    this.workflowError.set('');
+    this.http.put<{ userId: string; created: boolean; initialPassword?: string | null }>(`${this.accountsUrl}/${scopeId}/workflow-officers/${role}`, { officerId }).subscribe({
+      next: result => {
+        this.savingWorkflow.set(false);
+        this.showWorkflowModal.set(false);
+        const roleName = role === 'MKR' ? 'Maker' : 'Checker';
+        this.message.set(result.created
+          ? `${roleName} assigned. Login ID: ${result.userId}. Initial password: ${result.initialPassword}. The selected officer’s contact number is saved on the account.`
+          : `${roleName} changed. Login ID ${result.userId} and its existing password were kept; officer name and contact number were updated.`);
+        this.loadWorkflowAssignments(scopeId);
+      },
+      error: e => {
+        this.savingWorkflow.set(false);
+        this.workflowError.set(e?.error?.message || 'Unable to assign Maker and Checker.');
       }
     });
   }
@@ -279,6 +455,7 @@ export class AdminAccountsComponent implements OnInit {
     const portalId = this.form.controls.portalId.value;
     this.form.controls.subgroupId.setValue(null);
     this.form.controls.coordinatorOfficerId.setValue(null);
+    this.updateAdminLoginId();
     this.coordinators.set([]);
     this.coordinatorError.set('');
     if (!portalId) {
@@ -304,13 +481,37 @@ export class AdminAccountsComponent implements OnInit {
     });
   }
 
+  onAdminTypeChange(): void {
+    this.form.controls.subgroupId.setValue(null);
+    this.updateAdminLoginId();
+  }
+
+  onSubgroupChange(): void {
+    this.updateAdminLoginId();
+  }
+
+  private updateAdminLoginId(): void {
+    const { role, portalId, subgroupId } = this.form.getRawValue();
+    const selectedName = role === 'SUBGROUP_ADMIN'
+      ? this.subgroups().find(subgroup => Number(subgroup.id) === Number(subgroupId))?.user_type_name
+      : this.groups().find(group => Number(group.portal_id) === Number(portalId))?.portal_name;
+    const prefix = (selectedName || '')
+      .trim()
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .toUpperCase()
+      .slice(0, 16);
+    this.form.controls.userId.setValue(prefix ? `${prefix}_APR` : '');
+  }
+
   submit(): void {
     const value = this.form.getRawValue();
-    if (this.form.invalid || !value.userId.trim() || !value.coordinatorOfficerId || (value.role === 'SUBGROUP_ADMIN' && !value.subgroupId)) {
+    if (this.form.invalid || !value.userId.trim() || (this.form.controls.portalId.value == null) ||
+        (value.role === 'SUBGROUP_ADMIN' && (!value.subgroupId || !value.coordinatorOfficerId))) {
       this.error.set('Complete all required fields.'); return;
     }
     this.saving.set(true); this.error.set(''); this.message.set('');
-    this.http.post(this.accountsUrl, { ...value, subgroupId: value.role === 'GROUP_ADMIN' ? null : value.subgroupId }).subscribe({
+    this.http.post(this.accountsUrl, { userId: value.userId, role: value.role, portalId: value.portalId, coordinatorOfficerId: value.coordinatorOfficerId, subgroupId: value.role === 'GROUP_ADMIN' ? null : value.subgroupId }).subscribe({
       next: () => {
         this.saving.set(false);
         this.showModal.set(false);

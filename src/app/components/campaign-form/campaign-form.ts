@@ -127,7 +127,13 @@ export class CampaignFormComponent implements OnInit, OnDestroy {
     is_all_panchayat: new FormControl('Y')
   });
 
+  workflowLabel = '';
   ngOnInit(): void {
+    this.fbService.getWorkflowContext().subscribe({ next: r => {
+      const scope = r.data?.[0];
+      this.workflowLabel = scope ? 'Workflow: ' + scope.role + ' • Admin: ' + scope.owner : 'No active workflow assignment. Ask your administrator to assign your account.';
+      this.cdr.detectChanges();
+    }, error: () => { this.workflowLabel = 'Unable to load workflow assignment.'; this.cdr.detectChanges(); } });
     this.currentUserId = this.fbService.getCurrentUserId();
     const role = (this.fbService.getCurrentUserRole() || '').toUpperCase();
 

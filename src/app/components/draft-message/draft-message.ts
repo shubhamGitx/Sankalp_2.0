@@ -66,7 +66,7 @@ export class DraftMessageComponent implements OnInit {
   }
 
   get isMaker(): boolean {
-    return this.currentRole === 'MKR' || this.currentRole === 'MAKER';
+    return ['MKR', 'MAKER', 'GADM', 'SADM', 'ADM'].includes(this.currentRole);
   }
 
   get isChecker(): boolean {
@@ -106,13 +106,10 @@ export class DraftMessageComponent implements OnInit {
   }
 
   private isPendingForCurrentRole(message: BroadcastMessageData): boolean {
-    const matchesCurrentQueue = this.entryByValues.has(
-      (message.entryby || '').trim().toUpperCase()
-    );
-
-    if (!matchesCurrentQueue || message.is_approved === true) return false;
-    if (this.isApprover) return message.is_verified === true;
-    if (this.isChecker || this.isMaker) return message.is_verified !== true;
+    const status = (message.campaign_status || '').trim().toUpperCase().replace(/ /g, '_');
+    if (this.isMaker) return ['DRAFT', 'REJECTED_BY_CKR', 'REJECTED_BY_APR'].includes(status);
+    if (this.isChecker) return status === 'SUBMITTED_FOR_VERIFICATION';
+    if (this.isApprover) return status === 'PENDING_APPROVAL';
     return false;
   }
 

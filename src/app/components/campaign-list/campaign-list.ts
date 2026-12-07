@@ -83,23 +83,36 @@ export class CampaignListComponent implements OnInit {
   auditHistory: CampaignAuditLog[] = [];
   isLoadingAudit = false;
 
+  workflowLabel = '';
   ngOnInit(): void {
     this.currentUserId = this.campaignService.getCurrentUserId();
-    this.currentUserRole = (this.campaignService.getCurrentUserRole() || '').toUpperCase();
+    const storedRole = (this.campaignService.getCurrentUserRole() || '').toUpperCase();
 
-    this.isMaker = this.currentUserRole === 'MKR' || this.currentUserRole === 'MAKER';
+    this.campaignService.getWorkflowContext().subscribe({ next: r => {
+      const scope = r.data?.length === 1 ? r.data[0] : null;
+      const workflowRole = (scope?.role || storedRole).toUpperCase();
+      this.applyWorkflowRole(workflowRole);
+      this.workflowLabel = scope ? 'Workflow: ' + scope.role + ' • Admin: ' + scope.owner : 'No active workflow assignment. Ask your administrator to assign your account.';
+      this.loadCampaigns();
+      this.cdr.detectChanges();
+    }, error: () => {
+      this.applyWorkflowRole(storedRole);
+      this.workflowLabel = 'Unable to load workflow assignment.';
+      this.loadCampaigns();
+      this.cdr.detectChanges();
+    } });
+
+    this.loadPortals();
+  }
+
+  private applyWorkflowRole(role: string): void {
+    this.currentUserRole = (role || '').toUpperCase();
+    this.isMaker = ['MKR', 'MAKER', 'GADM', 'SADM', 'ADM'].includes(this.currentUserRole);
     this.isChecker = this.currentUserRole === 'CKR' || this.currentUserRole === 'CHECKER';
     this.isApprover = this.currentUserRole === 'APR' || this.currentUserRole === 'APPROVER';
 
-    // Smart default status filter depending on active role
-    if (this.isChecker) {
-      this.statusFilter = 'SUBMITTED_FOR_VERIFICATION';
-    } else if (this.isApprover) {
-      this.statusFilter = 'PENDING_APPROVAL';
-    }
-
-    this.loadPortals();
-    this.loadCampaigns();
+    if (this.isChecker) this.statusFilter = 'SUBMITTED_FOR_VERIFICATION';
+    else if (this.isApprover) this.statusFilter = 'PENDING_APPROVAL';
   }
 
   loadPortals(): void {

@@ -13,13 +13,19 @@ import { getRoleDisplayName } from '../../utils/role-display';
 export class Sidebar {
   @Input() collapsed = false;
   @Output() toggle = new EventEmitter<void>();
-  readonly roleDisplayName = getRoleDisplayName(localStorage.getItem('Role'));
+  private readonly storedRole = (localStorage.getItem('Role') || '').trim().toUpperCase();
+  private readonly userId = (localStorage.getItem('UserId') || '').trim().toUpperCase();
+  readonly isApprover = ['APR', 'APPROVER'].includes(this.storedRole) ||
+    (['GADM', 'SADM'].includes(this.storedRole) && this.userId.endsWith('_APR'));
+  readonly isChecker = ['CKR', 'CHECKER'].includes(this.storedRole);
+  readonly isScopeApprover = this.isApprover && this.userId.endsWith('_APR');
+  readonly roleDisplayName = this.isApprover ? 'Approver' : getRoleDisplayName(localStorage.getItem('Role'));
   readonly loggedInUserName = localStorage.getItem('UserName')?.trim() || this.roleDisplayName;
-  readonly isAdmin = (localStorage.getItem('Role') || '').trim().toUpperCase() === 'ADM';
-  readonly scopedAdmin = ['GADM', 'SADM'].includes((localStorage.getItem('Role') || '').trim().toUpperCase());
-  readonly canManageAdmins = ['ADM', 'GADM'].includes((localStorage.getItem('Role') || '').trim().toUpperCase());
-  readonly canViewDraftMessages = ['MKR', 'MAKER', 'CKR', 'CHECKER', 'APR', 'APPROVER']
-    .includes((localStorage.getItem('Role') || '').trim().toUpperCase());
+  readonly isAdmin = this.storedRole === 'ADM';
+  readonly scopedAdmin = ['GADM', 'SADM'].includes(this.storedRole) || this.isScopeApprover;
+  readonly canManageAdmins = this.isAdmin || this.scopedAdmin;
+  readonly canViewDraftMessages = ['ADM', 'GADM', 'SADM', 'MKR', 'MAKER', 'CKR', 'CHECKER', 'APR', 'APPROVER']
+    .includes(this.storedRole);
 
   private router = inject(Router);
 
@@ -52,6 +58,8 @@ export class Sidebar {
   }
 
   openAdminAccounts() { this.router.navigate(['/admin-accounts']); }
+
+  openAddMember() { this.router.navigate(['/add-member']); }
 
   openBroadcast() {
     this.router.navigate(['/broadcast']);

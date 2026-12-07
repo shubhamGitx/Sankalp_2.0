@@ -26,17 +26,17 @@
       <form [formGroup]="loginForm" (ngSubmit)="login()" autocomplete="off" class="login-form">
 
         <div class="form-field">
-          <label for="userId">Email / User ID</label>
+          <label for="userId">User ID / Contact Number</label>
           <div class="input-line-wrapper">
             <input
               id="userId"
               type="text"
               formControlName="userId"
-              placeholder="Enter your User ID"
+              placeholder="Enter your User ID or contact number"
               autocomplete="username">
           </div>
           @if (loginForm.controls.userId.touched && loginForm.controls.userId.invalid) {
-            <small class="field-error">User ID is required</small>
+            <small class="field-error">User ID or contact number is required</small>
           }
         </div>
 
