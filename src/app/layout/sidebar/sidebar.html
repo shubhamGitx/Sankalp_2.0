@@ -56,13 +56,13 @@
       </div>
 
  
-      <div *ngIf="isAdmin" class="nav-item" [class.active]="isActive('/officers')" (click)="openOfficers()" title="Officers List">
+      <div *ngIf="isAdmin" class="nav-item" [class.active]="isActive('/officers')" (click)="openOfficers()" title="User List">
         <div class="nav-icon">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="9" cy="8" r="3"></circle><path d="M3 20v-1a6 6 0 0 1 12 0v1M17 8h4M17 12h4M17 16h4"></path>
           </svg>
         </div>
-        <span class="nav-label" *ngIf="!collapsed">Officers List</span>
+        <span class="nav-label" *ngIf="!collapsed">User List</span>
       </div>
 
       <div *ngIf="canManageAdmins" class="nav-item" [class.active]="isActive('/admin-accounts')" (click)="openAdminAccounts()" title="Administrators">
