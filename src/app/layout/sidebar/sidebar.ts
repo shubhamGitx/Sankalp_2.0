@@ -57,6 +57,10 @@ export class Sidebar {
     this.router.navigate(['/officers']);
   }
 
+  openEmployeeList() {
+    this.router.navigate(['/employee-list']);
+  }
+
   openAdminAccounts() { this.router.navigate(['/admin-accounts']); }
 
   openAddMember() { this.router.navigate(['/add-member']); }

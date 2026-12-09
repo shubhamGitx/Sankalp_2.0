@@ -65,6 +65,11 @@
         <span class="nav-label" *ngIf="!collapsed">User List</span>
       </div>
 
+      <div *ngIf="isAdmin" class="nav-item" [class.active]="isActive('/employee-list')" (click)="openEmployeeList()" title="Employee List">
+        <div class="nav-icon">♙</div>
+        <span class="nav-label" *ngIf="!collapsed">Employee List</span>
+      </div>
+
       <div *ngIf="canManageAdmins" class="nav-item" [class.active]="isActive('/admin-accounts')" (click)="openAdminAccounts()" title="Administrators">
         <div class="nav-icon">♙</div><span class="nav-label" *ngIf="!collapsed">Administrators</span>
       </div>

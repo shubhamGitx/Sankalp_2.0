@@ -1,0 +1,131 @@
+<section class="employees-page">
+  <header class="page-header">
+    <div>
+      <span class="eyebrow">ADMINISTRATION</span>
+      <h1>Employee List</h1>
+      <p>Create employee records and view the employee register.</p>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn-secondary" (click)="load()" [disabled]="loading()">
+        {{ loading() ? 'Loading...' : 'Refresh' }}
+      </button>
+      <button type="button" class="btn-primary" (click)="openCreate()">+ Add employee</button>
+    </div>
+  </header>
+
+  @if (success()) { <p class="notice success" role="status">{{ success() }}</p> }
+  @if (error() && !modalOpen()) { <p class="notice error" role="alert">{{ error() }}</p> }
+
+  <section class="panel" aria-labelledby="employee-grid-heading">
+    <div class="panel-heading">
+      <div><h2 id="employee-grid-heading">Employees</h2><p>Employee records from the employee register.</p></div>
+      @if (!loading()) { <span class="count">{{ employees().length }} employees</span> }
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>#</th><th>Employee code</th><th>Name</th><th>Mobile</th><th>Email</th>
+          <th>Portal ID</th><th>User type ID</th><th>Category ID</th><th>Designation ID</th>
+          <th>User role</th><th>User level</th><th>District</th><th>Block</th><th>Panchayat</th>
+          <th>Area type</th><th>Place of posting</th><th>Status</th><th>Created by</th><th>Created date</th>
+        </tr></thead>
+        <tbody>
+          @for (employee of employees(); track employee.empId; let i = $index) {
+            <tr>
+              <td>{{ i + 1 }}</td><td>{{ employee.empCode || '—' }}</td><td>{{ employee.empName }}</td>
+              <td>{{ employee.mobileNumber || '—' }}</td><td>{{ employee.emailId || '—' }}</td>
+              <td>{{ employee.portalId ?? '—' }}</td><td>{{ employee.userTypeId ?? '—' }}</td>
+              <td>{{ employee.userCategoryId ?? '—' }}</td><td>{{ employee.designationId ?? '—' }}</td>
+              <td>{{ employee.userRole || '—' }}</td><td>{{ employee.userLevel || '—' }}</td>
+              <td>{{ employee.distCode || '—' }}</td><td>{{ employee.blockCode || '—' }}</td>
+              <td>{{ employee.panchayatCode || '—' }}</td><td>{{ employee.areaType || '—' }}</td>
+              <td>{{ employee.placeOfPosting || '—' }}</td><td>{{ employee.isActive || '—' }}</td>
+              <td>{{ employee.createdBy || '—' }}</td>
+              <td>{{ employee.createdDate ? (employee.createdDate | date:'dd MMM yyyy, hh:mm a') : '—' }}</td>
+            </tr>
+          } @empty {
+            <tr><td colspan="19" class="empty">{{ loading() ? 'Loading employees...' : 'No employee records found.' }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</section>
+
+@if (modalOpen()) {
+  <div class="modal-backdrop" (click)="closeCreate()">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="create-employee-heading" (click)="$event.stopPropagation()">
+      <header class="modal-header">
+        <div><h2 id="create-employee-heading">Add employee</h2><p>Enter employee details. Fields other than name are optional.</p></div>
+        <button class="close-button" type="button" aria-label="Close" (click)="closeCreate()">&times;</button>
+      </header>
+      @if (error()) { <p class="notice error" role="alert">{{ error() }}</p> }
+      <form (ngSubmit)="save()">
+        <div class="form-grid">
+          <label>Employee name <input name="empName" [(ngModel)]="form.empName" maxlength="250" required autocomplete="off"></label>
+          <label>Employee code <input name="empCode" [(ngModel)]="form.empCode" maxlength="100"></label>
+          <label>Mobile number <input name="mobileNumber" [(ngModel)]="form.mobileNumber" maxlength="30" inputmode="tel"></label>
+          <label>Email <input name="emailId" [(ngModel)]="form.emailId" maxlength="250" type="email"></label>
+          <label>Portal
+            <select name="portalId" [ngModel]="form.portalId" (ngModelChange)="onPortalChange($event)">
+              <option value="">{{ portalsLoading() ? 'Loading portals...' : 'Select portal' }}</option>
+              @for (portal of portals(); track portal.code) {
+                <option [value]="portal.code">{{ portal.name }}</option>
+              }
+            </select>
+          </label>
+          <label>User type
+            <select name="userTypeId" [(ngModel)]="form.userTypeId" [disabled]="!form.portalId || userTypesLoading()">
+              <option value="">{{ userTypesLoading() ? 'Loading user types...' : (form.portalId ? 'Select user type' : 'Select portal first') }}</option>
+              @for (userType of userTypes(); track userType.code) {
+                <option [value]="userType.code">{{ userType.name }}</option>
+              }
+            </select>
+          </label>
+          <label>User category ID <input name="userCategoryId" [(ngModel)]="form.userCategoryId" type="number" min="1"></label>
+          <label>Designation ID <input name="designationId" [(ngModel)]="form.designationId" type="number" min="1"></label>
+          <label>User role <input name="userRole" [(ngModel)]="form.userRole" maxlength="100"></label>
+          <label>User level <input name="userLevel" [(ngModel)]="form.userLevel" maxlength="100"></label>
+          <label>District
+            <select name="distCode" [ngModel]="form.distCode" (ngModelChange)="onDistrictChange($event)">
+              <option value="">{{ districtsLoading() ? 'Loading districts...' : 'Select district' }}</option>
+              @for (district of districts(); track district.code) {
+                <option [value]="district.code">{{ district.name }}</option>
+              }
+            </select>
+          </label>
+          <label>Block
+            <select name="blockCode" [ngModel]="form.blockCode" (ngModelChange)="onBlockChange($event)" [disabled]="!form.distCode || blocksLoading()">
+              <option value="">{{ blocksLoading() ? 'Loading blocks...' : (form.distCode ? 'Select block' : 'Select district first') }}</option>
+              @for (block of blocks(); track block.code) {
+                <option [value]="block.code">{{ block.name }}</option>
+              }
+            </select>
+          </label>
+          <label>Panchayat (optional)
+            <select name="panchayatCode" [ngModel]="form.panchayatCode" (ngModelChange)="onPanchayatChange($event)" [disabled]="!form.blockCode || panchayatsLoading()">
+              <option value="">{{ panchayatsLoading() ? 'Loading panchayats...' : (form.blockCode ? 'Select panchayat' : 'Select block first') }}</option>
+              @for (panchayat of panchayats(); track panchayat.code) {
+                <option [value]="panchayat.code">{{ panchayat.name }}</option>
+              }
+            </select>
+          </label>
+          <label>Area type
+            <select name="areaType" [(ngModel)]="form.areaType" [disabled]="!!form.panchayatCode">
+              <option value="">Select area type</option>
+              <option value="R">Rural (R)</option>
+              <option value="U">Urban (U)</option>
+            </select>
+          </label>
+          <label class="wide">Place of posting <input name="placeOfPosting" [(ngModel)]="form.placeOfPosting" maxlength="250"></label>
+        </div>
+        @if (portalError()) { <p class="location-error" role="alert">{{ portalError() }}</p> }
+        @if (locationError()) { <p class="location-error" role="alert">{{ locationError() }}</p> }
+        <footer class="modal-actions">
+          <button class="btn-secondary" type="button" (click)="closeCreate()" [disabled]="saving()">Cancel</button>
+          <button class="btn-primary" type="submit" [disabled]="saving()">{{ saving() ? 'Saving...' : 'Save employee' }}</button>
+        </footer>
+      </form>
+    </section>
+  </div>
+}

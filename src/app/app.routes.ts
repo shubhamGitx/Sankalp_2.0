@@ -28,6 +28,7 @@ import { OfficersListComponent } from './components/officers-list/officers-list'
 import { adminRoleGuard } from './guards/admin-role-guard';
 import { AdminAccountsComponent } from './components/admin-accounts/admin-accounts';
 import { AddMemberComponent } from './components/add-member/add-member';
+import { EmployeeListComponent } from './components/employee-list/employee-list';
 import { scopedAdminGuard } from './guards/scoped-admin-guard';
 
 export const routes: Routes = [
@@ -148,6 +149,12 @@ export const routes: Routes = [
       {
         path: 'officers',
         component: OfficersListComponent,
+        canActivate: [adminRoleGuard]
+      },
+
+      {
+        path: 'employee-list',
+        component: EmployeeListComponent,
         canActivate: [adminRoleGuard]
       },
 
