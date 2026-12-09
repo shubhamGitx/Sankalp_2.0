@@ -1,3 +1,4 @@
+@if (!createOnly) {
 <section class="employees-page">
   <header class="page-header">
     <div>
@@ -51,6 +52,10 @@
     </div>
   </section>
 </section>
+} @else {
+  <button type="button" class="btn-primary" (click)="openCreate()">+ Add employee</button>
+  @if (success()) { <p class="notice success" role="status">{{ success() }}</p> }
+}
 
 @if (modalOpen()) {
   <div class="modal-backdrop" (click)="closeCreate()">

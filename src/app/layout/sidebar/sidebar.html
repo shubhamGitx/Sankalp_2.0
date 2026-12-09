@@ -74,8 +74,8 @@
         <div class="nav-icon">♙</div><span class="nav-label" *ngIf="!collapsed">Administrators</span>
       </div>
 
-      <div *ngIf="scopedAdmin" class="nav-item" [class.active]="isActive('/add-member')" (click)="openAddMember()" title="Add Member">
-        <div class="nav-icon">♧</div><span class="nav-label" *ngIf="!collapsed">Add Member</span>
+      <div *ngIf="scopedAdmin" class="nav-item" [class.active]="isActive('/add-member')" (click)="openAddMember()" title="Employee List">
+        <div class="nav-icon">♧</div><span class="nav-label" *ngIf="!collapsed">Employee List</span>
       </div>
 
       <ng-container>

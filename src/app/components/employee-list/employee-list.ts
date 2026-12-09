@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -65,6 +65,8 @@ const emptyForm = (): EmployeeForm => ({
   styleUrl: './employee-list.css'
 })
 export class EmployeeListComponent implements OnInit {
+  @Input() createOnly = false;
+  @Output() employeeCreated = new EventEmitter<void>();
   private readonly http = inject(HttpClient);
   private readonly crypto = inject(CryptoService);
   private readonly districtService = inject(DistrictService);
@@ -94,7 +96,7 @@ export class EmployeeListComponent implements OnInit {
   form = emptyForm();
 
   ngOnInit(): void {
-    this.load();
+    if (!this.createOnly) this.load();
   }
 
   load(): void {
@@ -310,7 +312,8 @@ export class EmployeeListComponent implements OnInit {
         this.saving.set(false);
         this.modalOpen.set(false);
         this.success.set(response?.message || 'Employee added.');
-        this.load();
+        if (this.createOnly) this.employeeCreated.emit();
+        else this.load();
       },
       error: response => {
         this.saving.set(false);
