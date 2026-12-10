@@ -1,5 +1,5 @@
-import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, EventEmitter, Input, LOCALE_ID, OnInit, Output, computed, inject, signal } from '@angular/core';
+import { CommonModule, formatDate } from '@angular/common';
 import { FormsModule, NgForm } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
@@ -26,12 +26,14 @@ interface EmployeeRecord {
   createdBy: string | null;
   createdDate: string | null;
   isActive: string | null;
+  userCategoryName: string | null;
+  designationName: string | null;
+  userLevelName: string | null;
 }
 
 interface EmployeeForm {
   empCode: string;
   portalId: string;
-  userTypeId: string;
   userCategoryId: string;
   designationId: string;
   empName: string;
@@ -46,13 +48,15 @@ interface EmployeeForm {
 }
 
 interface DropdownOption { code: string; name: string; }
+interface CategoryOption extends DropdownOption { categoryCode: string; }
 interface PanchayatOption extends DropdownOption { areaType: string | null; }
-interface UserCategory { userCategoryId: number; categoryName: string | null; isActive: string | null; }
+interface UserCategory { userCategoryId: number; categoryName: string | null; categoryCode: string | null; isActive: string | null; }
 interface Designation { designationId: number; designationName: string | null; isActive: string | null; }
 interface UserLevel { userLevelCode: string | null; userLevelName: string | null; isActive: boolean | null; }
+type EmployeeSortKey = 'empCode' | 'empName' | 'userCategoryName' | 'designationName' | 'mobileNumber' | 'emailId' | 'userLevelName' | 'placeOfPosting' | 'createdDate';
 
 const emptyForm = (): EmployeeForm => ({
-  empCode: '', portalId: '', userTypeId: '', userCategoryId: '', designationId: '', empName: '',
+  empCode: '', portalId: '', userCategoryId: '', designationId: '', empName: '',
   mobileNumber: '', emailId: '', userLevel: '', distCode: '', blockCode: '',
   panchayatCode: '', areaType: '', placeOfPosting: ''
 });
@@ -70,6 +74,7 @@ export class EmployeeListComponent implements OnInit {
   @Input() scopePortalName = '';
   @Output() employeeCreated = new EventEmitter<void>();
   private readonly http = inject(HttpClient);
+  private readonly locale = inject(LOCALE_ID);
   private readonly crypto = inject(CryptoService);
   private readonly districtService = inject(DistrictService);
   private readonly portalService = inject(PortalService);
@@ -77,6 +82,48 @@ export class EmployeeListComponent implements OnInit {
   private designationRequestId = 0;
 
   readonly employees = signal<EmployeeRecord[]>([]);
+  readonly searchTerm = signal('');
+  readonly selectedDesignation = signal('');
+  readonly gridDesignations = signal<DropdownOption[]>([]);
+  readonly gridDesignationsLoading = signal(false);
+  readonly gridDesignationError = signal('');
+  readonly filteredEmployees = computed(() => {
+    const query = this.searchTerm().trim().toLowerCase();
+    const designation = this.selectedDesignation();
+    const rows = this.employees();
+    if (!query && !designation) return rows;
+    return rows.filter(employee => {
+      if (designation && String(employee.designationId ?? '') !== designation) return false;
+      if (!query) return true;
+      const date = employee.createdDate && !Number.isNaN(Date.parse(employee.createdDate))
+        ? formatDate(employee.createdDate, 'dd MMM yyyy, hh:mm a', this.locale) : '';
+      return [employee.empCode, employee.empName, employee.userCategoryName, employee.designationName,
+        employee.mobileNumber, employee.emailId, employee.userLevelName || employee.userLevel,
+        employee.placeOfPosting, date, employee.createdDate]
+        .some(value => value?.toLowerCase().includes(query));
+    });
+  });
+  readonly columns: { key: EmployeeSortKey; label: string }[] = [
+    { key: 'empCode', label: 'Employee code' }, { key: 'empName', label: 'Name' },
+    { key: 'userCategoryName', label: 'Employee category' }, { key: 'designationName', label: 'Designation' },
+    { key: 'mobileNumber', label: 'Mobile number' }, { key: 'emailId', label: 'Email' },
+    { key: 'userLevelName', label: 'Employee posting level' },
+    { key: 'placeOfPosting', label: 'Place of posting' }, { key: 'createdDate', label: 'Created date' }
+  ];
+  readonly sortKey = signal<EmployeeSortKey | null>(null);
+  readonly sortDirection = signal<'asc' | 'desc'>('asc');
+  readonly sortedEmployees = computed(() => {
+    const key = this.sortKey();
+    const rows = this.filteredEmployees();
+    if (!key) return rows;
+    const direction = this.sortDirection() === 'asc' ? 1 : -1;
+    return [...rows].sort((a, b) => {
+      const left = (key === 'userLevelName' ? a.userLevelName || a.userLevel : a[key])?.trim() || '';
+      const right = (key === 'userLevelName' ? b.userLevelName || b.userLevel : b[key])?.trim() || '';
+      if (!left || !right) return left ? -1 : right ? 1 : 0;
+      return direction * left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' });
+    });
+  });
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly modalOpen = signal(false);
@@ -84,8 +131,7 @@ export class EmployeeListComponent implements OnInit {
   readonly error = signal('');
   readonly success = signal('');
   readonly portals = signal<DropdownOption[]>([]);
-  readonly userTypes = signal<DropdownOption[]>([]);
-  readonly userCategories = signal<DropdownOption[]>([]);
+  readonly userCategories = signal<CategoryOption[]>([]);
   readonly userCategoriesLoading = signal(false);
   readonly userCategoryError = signal('');
   readonly userLevels = signal<DropdownOption[]>([]);
@@ -95,7 +141,6 @@ export class EmployeeListComponent implements OnInit {
   readonly designationsLoading = signal(false);
   readonly designationError = signal('');
   readonly portalsLoading = signal(false);
-  readonly userTypesLoading = signal(false);
   readonly portalError = signal('');
   readonly districts = signal<DropdownOption[]>([]);
   readonly blocks = signal<DropdownOption[]>([]);
@@ -107,7 +152,34 @@ export class EmployeeListComponent implements OnInit {
   form = emptyForm();
 
   ngOnInit(): void {
-    if (!this.createOnly) this.load();
+    if (!this.createOnly) {
+      this.load();
+      this.loadGridDesignations();
+    }
+  }
+
+  loadGridDesignations(): void {
+    this.gridDesignationsLoading.set(true);
+    this.gridDesignationError.set('');
+    this.http.get<Designation[]>(`${environment.apiUrl}/Designation`).subscribe({
+      next: rows => {
+        this.gridDesignations.set((rows || [])
+          .filter(row => row.designationId != null && !!row.designationName?.trim())
+          .map(row => ({ code: String(row.designationId), name: row.designationName!.trim() }))
+          .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })));
+        this.gridDesignationsLoading.set(false);
+      },
+      error: () => {
+        this.gridDesignations.set([]);
+        this.gridDesignationsLoading.set(false);
+        this.gridDesignationError.set('Unable to load designation filter.');
+      }
+    });
+  }
+
+  sortBy(key: EmployeeSortKey): void {
+    if (this.sortKey() === key) this.sortDirection.set(this.sortDirection() === 'asc' ? 'desc' : 'asc');
+    else { this.sortKey.set(key); this.sortDirection.set('asc'); }
   }
 
   load(): void {
@@ -127,7 +199,6 @@ export class EmployeeListComponent implements OnInit {
     this.designationRequestId++;
     this.form = emptyForm();
     this.portals.set([]);
-    this.userTypes.set([]);
     this.userCategories.set([]);
     this.userCategoryError.set('');
     this.userLevels.set([]);
@@ -179,7 +250,7 @@ export class EmployeeListComponent implements OnInit {
       next: rows => {
         this.userCategories.set((rows || [])
           .filter(row => String(row.isActive ?? '').trim().toUpperCase() === 'Y' && !!row.categoryName?.trim())
-          .map(row => ({ code: String(row.userCategoryId), name: row.categoryName!.trim() })));
+          .map(row => ({ code: String(row.userCategoryId), name: row.categoryName!.trim(), categoryCode: (row.categoryCode || '').trim().toUpperCase() })));
         this.userCategoriesLoading.set(false);
       },
       error: () => {
@@ -217,40 +288,12 @@ export class EmployeeListComponent implements OnInit {
 
   onPortalChange(portalId: string): void {
     this.form.portalId = portalId || '';
-    this.form.userTypeId = '';
-    this.userTypes.set([]);
     this.portalError.set('');
-    if (!portalId) {
-      this.userTypesLoading.set(false);
-      return;
-    }
-
-    this.userTypesLoading.set(true);
-    this.portalService.getUserType(portalId).subscribe({
-      next: response => {
-        if (this.form.portalId !== portalId) return;
-        const rows = Array.isArray(response?.data) ? response.data : Array.isArray(response) ? response : [];
-        const options: DropdownOption[] = rows
-          .map((row: any) => ({
-            code: String(row?.User_Type_ID ?? row?.user_type_id ?? row?.userTypeId ?? '').trim(),
-            name: String(row?.User_Type_Name ?? row?.user_type_name ?? row?.userTypeName ?? '').trim()
-          }))
-          .filter((item: DropdownOption) => item.code.length > 0 && item.name.length > 0)
-          .sort((a: DropdownOption, b: DropdownOption) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
-        this.userTypes.set(options);
-        this.userTypesLoading.set(false);
-      },
-      error: () => {
-        if (this.form.portalId !== portalId) return;
-        this.userTypes.set([]);
-        this.userTypesLoading.set(false);
-        this.portalError.set('Unable to load projects for the selected department.');
-      }
-    });
   }
 
   onUserCategoryChange(categoryId: string): void {
     this.form.userCategoryId = categoryId || '';
+    if (this.isOutsourceCategory()) this.form.empCode = '';
     this.form.designationId = '';
     this.designations.set([]);
     this.designationError.set('');
@@ -272,6 +315,10 @@ export class EmployeeListComponent implements OnInit {
         this.designationError.set('Unable to load designations.');
       }
     });
+  }
+
+  isOutsourceCategory(): boolean {
+    return this.userCategories().some(category => category.code === this.form.userCategoryId && category.categoryCode === 'OUTSOURCE');
   }
 
   loadDistricts(): void {
@@ -402,7 +449,7 @@ export class EmployeeListComponent implements OnInit {
     this.submitAttempted.set(true);
     employeeForm.control.markAllAsTouched();
     const f = this.form;
-    if (employeeForm.invalid || !f.portalId || !f.userTypeId || !f.userLevel || !f.userCategoryId ||
+    if (employeeForm.invalid || !f.portalId || !f.userLevel || !f.userCategoryId ||
         !f.designationId || !f.empName.trim() || !f.mobileNumber.trim() || !f.emailId.trim() ||
         !f.placeOfPosting.trim() || (['D', 'B', 'P'].includes(f.userLevel) && !f.distCode) ||
         (['B', 'P'].includes(f.userLevel) && !f.blockCode) ||
@@ -418,7 +465,7 @@ export class EmployeeListComponent implements OnInit {
     const payload = {
       ...this.form,
       portalId: this.toNullableNumber(this.form.portalId),
-      userTypeId: this.toNullableNumber(this.form.userTypeId),
+      userTypeId: null,
       userCategoryId: this.toNullableNumber(this.form.userCategoryId),
       designationId: this.toNullableNumber(this.form.designationId),
       distCode: this.form.distCode || null,

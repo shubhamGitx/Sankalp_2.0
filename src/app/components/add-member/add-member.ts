@@ -1,9 +1,8 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, LOCALE_ID, OnInit, computed, inject, signal } from '@angular/core';
+import { CommonModule, formatDate } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { EmployeeListComponent } from '../employee-list/employee-list';
-import { PortalService } from '../../services/portal';
 
 interface MemberOfficerOption {
   officerId: number;
@@ -20,8 +19,13 @@ interface ScopeMember extends MemberOfficerOption {
   assignmentId: number;
   assignedAt: string | null;
   userTypeIds: number[];
+  designationId: number | null;
+  userCategoryName: string | null;
+  userLevel: string | null;
+  userLevelName: string | null;
 }
-interface ProjectOption { id: string; name: string; }
+type MemberSortKey = 'employeeCode' | 'officerName' | 'userCategoryName' | 'designation' | 'mobileNo' | 'emailAddress' | 'userLevelName' | 'placeOfPosting' | 'assignedAt';
+interface DesignationOption { designationId: number; designationName: string | null; }
 
 interface MemberPageData {
   role: string;
@@ -69,34 +73,43 @@ interface MemberPageData {
       @if (page(); as data) {
         <article class="card">
           <div class="card-head">
-            <h2>Members in this scope ({{ filteredMembers().length }}{{ searchTerm().trim() || selectedProject() ? ' of ' + data.members.length : '' }})</h2>
+            <h2>Employees in this scope ({{ filteredMembers().length }}{{ searchTerm().trim() || selectedDesignation() ? ' of ' + data.members.length : '' }})</h2>
             <div class="member-filters">
-              <input class="member-search" type="search" aria-label="Search members" placeholder="Search name, code, designation, mobile or email" [value]="searchTerm()" (input)="searchTerm.set($any($event.target).value)">
-              <select aria-label="Filter by project" [value]="selectedProject()" (change)="selectedProject.set($any($event.target).value)" [disabled]="projectsLoading() || !!projectError()">
-                <option value="">{{ projectsLoading() ? 'Loading projects...' : 'All projects' }}</option>
-                @for (project of projects(); track project.id) { <option [value]="project.id">{{ project.name }}</option> }
+              <input class="member-search" type="search" aria-label="Search employees" placeholder="Search employees" [value]="searchTerm()" (input)="searchTerm.set($any($event.target).value)">
+              <select aria-label="Filter by designation" [value]="selectedDesignation()" (change)="selectedDesignation.set($any($event.target).value)" [disabled]="designationsLoading() || !!designationError()">
+                <option value="">{{ designationsLoading() ? 'Loading designations...' : 'All designations' }}</option>
+                @for (designation of designations(); track designation.designationId) {
+                  <option [value]="designation.designationId">{{ designation.designationName }}</option>
+                }
               </select>
             </div>
           </div>
-          @if (projectError()) { <p class="error-banner" role="alert">{{ projectError() }}</p> }
+          @if (designationError()) { <p class="error-banner" role="alert">{{ designationError() }} <button type="button" (click)="loadDesignations()">Retry</button></p> }
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>#</th><th>Employee code</th><th>Name</th><th>Designation</th>
-                  <th>District</th><th>Mobile</th><th>Place of posting</th><th>Email</th><th>Added</th>
+                  @for (column of columns; track column.key) {
+                    <th scope="col" [attr.aria-sort]="sortKey() === column.key ? (sortDirection() === 'asc' ? 'ascending' : 'descending') : 'none'">
+                      <button type="button" class="sort-button" (click)="sortBy(column.key)">
+                        {{ column.label }} <span aria-hidden="true">{{ sortKey() === column.key ? (sortDirection() === 'asc' ? '▲' : '▼') : '↕' }}</span>
+                      </button>
+                    </th>
+                  }
                 </tr>
               </thead>
               <tbody>
-                @for (member of filteredMembers(); track member.assignmentId; let i = $index) {
+                @for (member of sortedMembers(); track member.assignmentId) {
                   <tr>
-                    <td>{{ i + 1 }}</td><td>{{ member.employeeCode || '—' }}</td><td>{{ member.officerName }}</td>
-                    <td>{{ member.designation || '—' }}</td><td>{{ member.districtCode || '—' }}</td>
-                    <td>{{ member.mobileNo || '—' }}</td><td>{{ member.placeOfPosting || '—' }}</td>
-                    <td>{{ member.emailAddress || '—' }}</td><td>{{ member.assignedAt | date:'dd MMM yyyy, hh:mm a' }}</td>
+                    <td>{{ member.employeeCode || '—' }}</td><td>{{ member.officerName }}</td>
+                    <td>{{ member.userCategoryName || '—' }}</td><td>{{ member.designation || '—' }}</td>
+                    <td>{{ member.mobileNo || '—' }}</td><td>{{ member.emailAddress || '—' }}</td>
+                    <td>{{ member.userLevelName || member.userLevel || '—' }}</td>
+                    <td>{{ member.placeOfPosting || '—' }}</td>
+                    <td>{{ member.assignedAt ? (member.assignedAt | date:'dd MMM yyyy, hh:mm a') : '—' }}</td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="9" class="empty">{{ loading() ? 'Loading members...' : (searchTerm().trim() || selectedProject() ? 'No members match the selected filters.' : 'No members assigned to this scope yet.') }}</td></tr>
+                  <tr><td colspan="9" class="empty">{{ loading() ? 'Loading employees...' : (searchTerm().trim() || selectedDesignation() ? 'No employees match the selected filters.' : 'No employees found in this scope.') }}</td></tr>
                 }
               </tbody>
             </table>
@@ -114,29 +127,56 @@ interface MemberPageData {
     select{padding:11px;border:1px solid #bdd4ca;border-radius:8px;font:inherit;background:#fff}.btn-primary,.btn-secondary{border:0;border-radius:8px;padding:11px 17px;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}.btn-primary{background:#00896c;color:#fff}.btn-secondary{background:#fff;border:1px solid #bdd4ca;color:#17483e}button:disabled{opacity:.6;cursor:not-allowed}
     .success,.error-banner{padding:12px 16px;border-radius:9px;margin-bottom:16px}.success{background:#e6f6f0;color:#0b6b54}.error-banner{background:#fff0ef;color:#ac3333}
     .card-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:10px}.card-head h2{margin:0}.member-search{width:min(100%,360px);box-sizing:border-box;padding:10px 12px;border:1px solid #bdd4ca;border-radius:8px;font:inherit;color:#17483e}.member-search:focus{outline:2px solid rgba(0,137,108,.16);border-color:#00896c}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:1000px}th,td{padding:11px 12px;text-align:left;border-bottom:1px solid #e3efe9;font-size:13px}th{background:#f2f8f5;white-space:nowrap}.empty{text-align:center;color:#648276;padding:25px}
-    .member-filters{display:flex;gap:10px;align-items:center;justify-content:flex-end;min-width:0;flex:0 1 540px}.member-filters .member-search{flex:1 1 280px;min-width:0;width:auto}.member-filters select{flex:0 0 160px;min-width:0;color:#17483e}
-    @media(max-width:700px){.page-header,.card-head{align-items:flex-start;flex-direction:column}.member-filters{width:100%;flex:0 1 auto}.member-filters select{flex-basis:130px}}
+    .member-filters{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0;flex:0 1 520px}.member-filters .member-search{flex:1 1 220px;min-width:0;width:auto}.member-filters select{flex:0 1 200px;min-width:0;color:#17483e}.sort-button{border:0;background:transparent;padding:0;color:inherit;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}.sort-button span{margin-left:3px}.sort-button:focus-visible{outline:2px solid #00896c;outline-offset:3px}
+    @media(max-width:700px){.page-header,.card-head{align-items:flex-start;flex-direction:column}.member-filters{width:100%;flex:0 1 auto;flex-wrap:wrap}.member-filters .member-search{flex:1 1 180px}.member-filters select{flex:1 1 160px}}
   `]
 })
 export class AddMemberComponent implements OnInit {
   private readonly http = inject(HttpClient);
-  private readonly portalService = inject(PortalService);
+  private readonly locale = inject(LOCALE_ID);
   private readonly url = `${environment.apiUrl}/admin-hierarchy/members`;
 
   readonly page = signal<MemberPageData | null>(null);
   readonly searchTerm = signal('');
-  readonly selectedProject = signal('');
-  readonly projects = signal<ProjectOption[]>([]);
-  readonly projectsLoading = signal(false);
-  readonly projectError = signal('');
+  readonly selectedDesignation = signal('');
+  readonly designations = signal<DesignationOption[]>([]);
+  readonly designationsLoading = signal(false);
+  readonly designationError = signal('');
+  readonly columns: { key: MemberSortKey; label: string }[] = [
+    { key: 'employeeCode', label: 'Employee code' }, { key: 'officerName', label: 'Name' },
+    { key: 'userCategoryName', label: 'Employee category' }, { key: 'designation', label: 'Designation' },
+    { key: 'mobileNo', label: 'Mobile number' }, { key: 'emailAddress', label: 'Email' },
+    { key: 'userLevelName', label: 'Employee posting level' },
+    { key: 'placeOfPosting', label: 'Place of posting' }, { key: 'assignedAt', label: 'Created date' }
+  ];
+  readonly sortKey = signal<MemberSortKey | null>(null);
+  readonly sortDirection = signal<'asc' | 'desc'>('asc');
   readonly filteredMembers = computed(() => {
     const members = this.page()?.members ?? [];
     const query = this.searchTerm().trim().toLowerCase();
-    const project = this.selectedProject();
-    return members.filter(member =>
-      (!project || (member.userTypeIds ?? []).some(id => String(id) === project)) &&
-      (!query || [member.employeeCode, member.officerName, member.designation, member.mobileNo, member.emailAddress]
-        .some(value => value?.toLowerCase().includes(query))));
+    const designation = this.selectedDesignation();
+    return members.filter(member => {
+      if (designation && String(member.designationId ?? '') !== designation) return false;
+      if (!query) return true;
+      const date = member.assignedAt && !Number.isNaN(Date.parse(member.assignedAt))
+        ? formatDate(member.assignedAt, 'dd MMM yyyy, hh:mm a', this.locale) : '';
+      return [member.employeeCode, member.officerName, member.userCategoryName, member.designation,
+        member.mobileNo, member.emailAddress, member.userLevelName || member.userLevel,
+        member.placeOfPosting, date, member.assignedAt]
+        .some(value => value?.toLowerCase().includes(query));
+    });
+  });
+  readonly sortedMembers = computed(() => {
+    const key = this.sortKey();
+    const rows = this.filteredMembers();
+    if (!key) return rows;
+    const direction = this.sortDirection() === 'asc' ? 1 : -1;
+    return [...rows].sort((a, b) => {
+      const left = (key === 'userLevelName' ? a.userLevelName || a.userLevel : a[key])?.trim() || '';
+      const right = (key === 'userLevelName' ? b.userLevelName || b.userLevel : b[key])?.trim() || '';
+      if (!left || !right) return left ? -1 : right ? 1 : 0;
+      return direction * left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' });
+    });
   });
   readonly selectedOfficerId = signal<number | null>(null);
   readonly loading = signal(false);
@@ -144,38 +184,35 @@ export class AddMemberComponent implements OnInit {
   readonly error = signal('');
   readonly message = signal('');
 
-  ngOnInit(): void { this.load(); }
+  ngOnInit(): void { this.load(); this.loadDesignations(); }
+
+  sortBy(key: MemberSortKey): void {
+    if (this.sortKey() === key) this.sortDirection.set(this.sortDirection() === 'asc' ? 'desc' : 'asc');
+    else { this.sortKey.set(key); this.sortDirection.set('asc'); }
+  }
+
+  loadDesignations(): void {
+    this.designationsLoading.set(true);
+    this.designationError.set('');
+    this.http.get<DesignationOption[]>(`${environment.apiUrl}/Designation`).subscribe({
+      next: rows => {
+        this.designations.set((rows || []).filter(row => row.designationId != null && !!row.designationName?.trim())
+          .sort((a, b) => a.designationName!.localeCompare(b.designationName!, undefined, { sensitivity: 'base' })));
+        this.designationsLoading.set(false);
+      },
+      error: () => { this.designations.set([]); this.designationsLoading.set(false); this.designationError.set('Unable to load designation filter.'); }
+    });
+  }
 
   load(): void {
     this.loading.set(true);
     this.error.set('');
     this.http.get<MemberPageData>(this.url).subscribe({
-      next: data => {
-        const previousPortalId = this.page()?.portalId;
-        this.page.set(data);
-        this.loading.set(false);
-        if (previousPortalId !== data.portalId || this.projectError()) this.loadProjects(data.portalId);
-      },
+      next: data => { this.page.set(data); this.loading.set(false); },
       error: e => {
         this.error.set(e?.error?.message || 'Unable to load members for your scope.');
         this.loading.set(false);
       }
-    });
-  }
-
-  loadProjects(portalId: number): void {
-    this.projectsLoading.set(true);
-    this.projectError.set('');
-    this.portalService.getUserType(portalId).subscribe({
-      next: response => {
-        const rows = Array.isArray(response?.data) ? response.data : [];
-        this.projects.set(rows.map((row: any) => ({ id: String(row.User_Type_ID ?? ''), name: String(row.User_Type_Name ?? '').trim() }))
-          .filter((project: ProjectOption) => project.id && project.name)
-          .sort((a: ProjectOption, b: ProjectOption) => a.name.localeCompare(b.name)));
-        if (!this.projects().some(project => project.id === this.selectedProject())) this.selectedProject.set('');
-        this.projectsLoading.set(false);
-      },
-      error: () => { this.projects.set([]); this.selectedProject.set(''); this.projectsLoading.set(false); this.projectError.set('Unable to load projects. Refresh to try again.'); }
     });
   }
 

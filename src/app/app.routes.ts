@@ -24,7 +24,6 @@ import { DraftMessageComponent } from './components/draft-message/draft-message'
 import { authGuard } from './guards/auth-guard';
 import { draftMessageRoleGuard } from './guards/draft-message-role-guard';
 import { Policy } from './components/policy/policy';
-import { OfficersListComponent } from './components/officers-list/officers-list';
 import { adminRoleGuard } from './guards/admin-role-guard';
 import { AdminAccountsComponent } from './components/admin-accounts/admin-accounts';
 import { AddMemberComponent } from './components/add-member/add-member';
@@ -144,12 +143,6 @@ export const routes: Routes = [
       {
         path: 'groups-subgroups',
         component: GroupSubgroupComponent
-      },
-
-      {
-        path: 'officers',
-        component: OfficersListComponent,
-        canActivate: [adminRoleGuard]
       },
 
       {

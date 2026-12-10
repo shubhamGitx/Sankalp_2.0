@@ -53,10 +53,6 @@ export class Sidebar {
     this.router.navigate(['/groups-subgroups']);
   }
 
-  openOfficers() {
-    this.router.navigate(['/officers']);
-  }
-
   openEmployeeList() {
     this.router.navigate(['/employee-list']);
   }
