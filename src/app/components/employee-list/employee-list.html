@@ -27,7 +27,7 @@
         <thead><tr>
           <th>#</th><th>Employee code</th><th>Name</th><th>Mobile</th><th>Email</th>
           <th>Portal ID</th><th>User type ID</th><th>Category ID</th><th>Designation ID</th>
-          <th>User role</th><th>User level</th><th>District</th><th>Block</th><th>Panchayat</th>
+          <th>User level</th><th>District</th><th>Block</th><th>Panchayat</th>
           <th>Area type</th><th>Place of posting</th><th>Status</th><th>Created by</th><th>Created date</th>
         </tr></thead>
         <tbody>
@@ -37,7 +37,7 @@
               <td>{{ employee.mobileNumber || '—' }}</td><td>{{ employee.emailId || '—' }}</td>
               <td>{{ employee.portalId ?? '—' }}</td><td>{{ employee.userTypeId ?? '—' }}</td>
               <td>{{ employee.userCategoryId ?? '—' }}</td><td>{{ employee.designationId ?? '—' }}</td>
-              <td>{{ employee.userRole || '—' }}</td><td>{{ employee.userLevel || '—' }}</td>
+              <td>{{ employee.userLevel || '—' }}</td>
               <td>{{ employee.distCode || '—' }}</td><td>{{ employee.blockCode || '—' }}</td>
               <td>{{ employee.panchayatCode || '—' }}</td><td>{{ employee.areaType || '—' }}</td>
               <td>{{ employee.placeOfPosting || '—' }}</td><td>{{ employee.isActive || '—' }}</td>
@@ -45,7 +45,7 @@
               <td>{{ employee.createdDate ? (employee.createdDate | date:'dd MMM yyyy, hh:mm a') : '—' }}</td>
             </tr>
           } @empty {
-            <tr><td colspan="19" class="empty">{{ loading() ? 'Loading employees...' : 'No employee records found.' }}</td></tr>
+            <tr><td colspan="18" class="empty">{{ loading() ? 'Loading employees...' : 'No employee records found.' }}</td></tr>
           }
         </tbody>
       </table>
@@ -61,70 +61,120 @@
   <div class="modal-backdrop" (click)="closeCreate()">
     <section class="modal" role="dialog" aria-modal="true" aria-labelledby="create-employee-heading" (click)="$event.stopPropagation()">
       <header class="modal-header">
-        <div><h2 id="create-employee-heading">Add employee</h2><p>Enter employee details. Fields other than name are optional.</p></div>
+        <div><h2 id="create-employee-heading">Add employee</h2><p>All fields are required except employee code.</p></div>
         <button class="close-button" type="button" aria-label="Close" (click)="closeCreate()">&times;</button>
       </header>
       @if (error()) { <p class="notice error" role="alert">{{ error() }}</p> }
-      <form (ngSubmit)="save()">
+      <form #employeeForm="ngForm" (ngSubmit)="submit(employeeForm)">
+        @if (submitAttempted() && employeeForm.invalid) { <p class="notice error" role="alert">Please complete the required fields and correct any errors.</p> }
         <div class="form-grid">
-          <label>Employee name <input name="empName" [(ngModel)]="form.empName" maxlength="250" required autocomplete="off"></label>
-          <label>Employee code <input name="empCode" [(ngModel)]="form.empCode" maxlength="100"></label>
-          <label>Mobile number <input name="mobileNumber" [(ngModel)]="form.mobileNumber" maxlength="30" inputmode="tel"></label>
-          <label>Email <input name="emailId" [(ngModel)]="form.emailId" maxlength="250" type="email"></label>
-          <label>Portal
-            <select name="portalId" [ngModel]="form.portalId" (ngModelChange)="onPortalChange($event)">
-              <option value="">{{ portalsLoading() ? 'Loading portals...' : 'Select portal' }}</option>
-              @for (portal of portals(); track portal.code) {
-                <option [value]="portal.code">{{ portal.name }}</option>
-              }
-            </select>
+          <label>Department
+            @if (createOnly) {
+              <span class="readonly-field">{{ scopePortalName }}</span>
+            } @else {
+              <select name="portalId" [ngModel]="form.portalId" (ngModelChange)="onPortalChange($event)" required>
+                <option value="">{{ portalsLoading() ? 'Loading departments...' : 'Select department' }}</option>
+                @for (portal of portals(); track portal.code) {
+                  <option [value]="portal.code">{{ portal.name }}</option>
+                }
+              </select>
+            }
+            @if (submitAttempted() && !form.portalId) { <span class="field-error">Department is required.</span> }
           </label>
-          <label>User type
-            <select name="userTypeId" [(ngModel)]="form.userTypeId" [disabled]="!form.portalId || userTypesLoading()">
-              <option value="">{{ userTypesLoading() ? 'Loading user types...' : (form.portalId ? 'Select user type' : 'Select portal first') }}</option>
+          <label>Projects
+            <select name="userTypeId" [(ngModel)]="form.userTypeId" [disabled]="!form.portalId || userTypesLoading()" required>
+              <option value="">{{ userTypesLoading() ? 'Loading projects...' : (form.portalId ? 'Select project' : 'Select department first') }}</option>
               @for (userType of userTypes(); track userType.code) {
                 <option [value]="userType.code">{{ userType.name }}</option>
               }
             </select>
+            @if (submitAttempted() && !form.userTypeId) { <span class="field-error">Project is required.</span> }
           </label>
-          <label>User category ID <input name="userCategoryId" [(ngModel)]="form.userCategoryId" type="number" min="1"></label>
-          <label>Designation ID <input name="designationId" [(ngModel)]="form.designationId" type="number" min="1"></label>
-          <label>User role <input name="userRole" [(ngModel)]="form.userRole" maxlength="100"></label>
-          <label>User level <input name="userLevel" [(ngModel)]="form.userLevel" maxlength="100"></label>
+          <label>Employee posting level
+            <select name="userLevel" [ngModel]="form.userLevel" (ngModelChange)="onUserLevelChange($event)" [disabled]="userLevelsLoading()" required>
+              <option value="">{{ userLevelsLoading() ? 'Loading posting levels...' : 'Select posting level' }}</option>
+              @for (level of userLevels(); track level.code) {
+                <option [value]="level.code">{{ level.name }}</option>
+              }
+            </select>
+            @if (submitAttempted() && !form.userLevel) { <span class="field-error">Employee posting level is required.</span> }
+          </label>
+          <fieldset class="category-field">
+            <legend>Employee Category</legend>
+            <div class="category-options">
+              @if (userCategoriesLoading()) { <span>Loading employee categories...</span> }
+              @for (category of userCategories(); track category.code) {
+                <label><input type="radio" name="userCategoryId" [ngModel]="form.userCategoryId" (ngModelChange)="onUserCategoryChange($event)" [value]="category.code" required> {{ category.name }}</label>
+              }
+            </div>
+            @if (submitAttempted() && !form.userCategoryId) { <span class="field-error">Employee category is required.</span> }
+          </fieldset>
+          <label>Employee name <input name="empName" [(ngModel)]="form.empName" maxlength="250" required autocomplete="off">
+            @if (submitAttempted() && !form.empName.trim()) { <span class="field-error">Employee name is required.</span> }
+          </label>
+          <label>Employee code <input name="empCode" [(ngModel)]="form.empCode" maxlength="100"></label>
+          <label>Mobile number
+            <input name="mobileNumber" [(ngModel)]="form.mobileNumber" #mobileNumber="ngModel" maxlength="10" inputmode="numeric" pattern="[0-9]{10}" required [attr.aria-invalid]="mobileNumber.invalid && mobileNumber.touched ? 'true' : null" aria-describedby="mobile-error">
+            @if (mobileNumber.invalid && mobileNumber.touched) { <span id="mobile-error" class="field-error">{{ mobileNumber.errors?.['required'] ? 'Mobile number is required.' : 'Enter a 10-digit mobile number.' }}</span> }
+          </label>
+          <label>Email
+            <input name="emailId" [(ngModel)]="form.emailId" #emailId="ngModel" maxlength="250" type="email" email required [attr.aria-invalid]="emailId.invalid && emailId.touched ? 'true' : null" aria-describedby="email-error">
+            @if (emailId.invalid && emailId.touched) { <span id="email-error" class="field-error">{{ emailId.errors?.['required'] ? 'Email is required.' : 'Enter a valid email address.' }}</span> }
+          </label>
+          <label>Designation
+            <select name="designationId" [(ngModel)]="form.designationId" [disabled]="!form.userCategoryId || designationsLoading()" required>
+              <option value="">{{ designationsLoading() ? 'Loading designations...' : (form.userCategoryId ? 'Select designation' : 'Select employee category first') }}</option>
+              @for (designation of designations(); track designation.code) {
+                <option [value]="designation.code">{{ designation.name }}</option>
+              }
+            </select>
+            @if (submitAttempted() && !form.designationId) { <span class="field-error">Designation is required.</span> }
+          </label>
+          @if (form.userLevel === 'D' || form.userLevel === 'B' || form.userLevel === 'P') {
           <label>District
-            <select name="distCode" [ngModel]="form.distCode" (ngModelChange)="onDistrictChange($event)">
+            <select name="distCode" [ngModel]="form.distCode" (ngModelChange)="onDistrictChange($event)" [disabled]="districtsLoading()" required>
               <option value="">{{ districtsLoading() ? 'Loading districts...' : 'Select district' }}</option>
               @for (district of districts(); track district.code) {
                 <option [value]="district.code">{{ district.name }}</option>
               }
             </select>
+            @if (submitAttempted() && !form.distCode) { <span class="field-error">District is required.</span> }
           </label>
+          }
+          @if (form.userLevel === 'B' || form.userLevel === 'P') {
           <label>Block
-            <select name="blockCode" [ngModel]="form.blockCode" (ngModelChange)="onBlockChange($event)" [disabled]="!form.distCode || blocksLoading()">
+            <select name="blockCode" [ngModel]="form.blockCode" (ngModelChange)="onBlockChange($event)" [disabled]="!form.distCode || blocksLoading()" required>
               <option value="">{{ blocksLoading() ? 'Loading blocks...' : (form.distCode ? 'Select block' : 'Select district first') }}</option>
               @for (block of blocks(); track block.code) {
                 <option [value]="block.code">{{ block.name }}</option>
               }
             </select>
+            @if (submitAttempted() && !form.blockCode) { <span class="field-error">Block is required.</span> }
           </label>
-          <label>Panchayat (optional)
-            <select name="panchayatCode" [ngModel]="form.panchayatCode" (ngModelChange)="onPanchayatChange($event)" [disabled]="!form.blockCode || panchayatsLoading()">
+          }
+          @if (form.userLevel === 'P') {
+          <label>Panchayat
+            <select name="panchayatCode" [ngModel]="form.panchayatCode" (ngModelChange)="onPanchayatChange($event)" [disabled]="!form.blockCode || panchayatsLoading()" required>
               <option value="">{{ panchayatsLoading() ? 'Loading panchayats...' : (form.blockCode ? 'Select panchayat' : 'Select block first') }}</option>
               @for (panchayat of panchayats(); track panchayat.code) {
                 <option [value]="panchayat.code">{{ panchayat.name }}</option>
               }
             </select>
+            @if (submitAttempted() && !form.panchayatCode) { <span class="field-error">Panchayat is required.</span> }
           </label>
           <label>Area type
-            <select name="areaType" [(ngModel)]="form.areaType" [disabled]="!!form.panchayatCode">
-              <option value="">Select area type</option>
-              <option value="R">Rural (R)</option>
-              <option value="U">Urban (U)</option>
-            </select>
+            <span class="readonly-field">{{ form.areaType === 'R' ? 'Rural (R)' : form.areaType === 'U' ? 'Urban (U)' : (form.areaType || '—') }}</span>
+            @if (submitAttempted() && !form.areaType) { <span class="field-error">Area type is required; select a panchayat with an area type.</span> }
           </label>
-          <label class="wide">Place of posting <input name="placeOfPosting" [(ngModel)]="form.placeOfPosting" maxlength="250"></label>
+          }
+          <label class="wide">Place of posting <input name="placeOfPosting" [(ngModel)]="form.placeOfPosting" maxlength="250" required>
+            @if (submitAttempted() && !form.placeOfPosting.trim()) { <span class="field-error">Place of posting is required.</span> }
+          </label>
         </div>
         @if (portalError()) { <p class="location-error" role="alert">{{ portalError() }}</p> }
+        @if (userCategoryError()) { <p class="location-error" role="alert">{{ userCategoryError() }}</p> }
+        @if (userLevelError()) { <p class="location-error" role="alert">{{ userLevelError() }}</p> }
+        @if (designationError()) { <p class="location-error" role="alert">{{ designationError() }}</p> }
         @if (locationError()) { <p class="location-error" role="alert">{{ locationError() }}</p> }
         <footer class="modal-actions">
           <button class="btn-secondary" type="button" (click)="closeCreate()" [disabled]="saving()">Cancel</button>
